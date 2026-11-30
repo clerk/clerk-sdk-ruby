@@ -80,11 +80,15 @@ module Clerk
     #
     # JWKS are cached for JWKS_CACHE_LIFETIME seconds, in order to avoid unecessary roundtrips.
     # A token whose kid is not cached refetches the JWKS once before failing.
+    # JWKS loads use the SDK's `timeout_ms` and retry for at most
+    # JWKSCache::FETCH_MAX_ELAPSED_MS. If a load fails, the cached keys keep
+    # being used and no reload is tried for JWKSCache::LOAD_RETRY_COOLDOWN seconds.
     # In order to invalidate the cache, pass `force_refresh_jwks: true`.
     #
     # `timeout` is the leeway, in seconds, allowed when checking the token's exp claim.
     def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5)
-      algorithms = Array(algorithms).map(&:to_s) & SUPPORTED_ALGORITHMS
+      # The jwt gem matches algorithm names ignoring case, so callers may pass 'rs256'.
+      algorithms = Array(algorithms).map { |alg| alg.to_s.upcase } & SUPPORTED_ALGORITHMS
 
       begin
         claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout) do |header|
@@ -125,19 +129,12 @@ module Clerk
     # (`ins_<instance id>:<key id>`).
     def verification_key(header, force_refresh: false)
       kid = header['kid']
-      raise JWT::DecodeError, 'Token is missing the kid header' unless kid.is_a?(String) && !kid.empty?
+      # The jwt gem's own JWKS lookup raises SignatureError for a missing kid
+      # (DecodeError before jwt 3.3), and callers may rescue that.
+      # VerificationError is a subclass of it in every jwt 3.x.
+      raise JWT::VerificationError, 'Token is missing the kid header' unless kid.is_a?(String) && !kid.empty?
 
-      cache = SDK.jwks_cache(@jwks_cache_scope)
-      keys, generation, loaded = cache.fetch_with_generation(self, force_refresh: force_refresh)
-      jwk = find_jwk(keys, kid)
-      # Keys loaded during this lookup are already current: refetching them
-      # would only repeat that load.
-      unless jwk || force_refresh || loaded
-        # Passing the generation that lacked the kid lets concurrent misses
-        # share one refetch.
-        keys, = cache.fetch_with_generation(self, kid_not_found: true, seen_generation: generation)
-        jwk = find_jwk(keys, kid)
-      end
+      jwk = SDK.jwks_cache(@jwks_cache_scope).find(self, kid, force_refresh: force_refresh)
       raise JWT::VerificationError, "Could not find public key for kid #{kid}" unless jwk
 
       unless key_compatible_with_algorithm?(jwk, header['alg'])
@@ -145,10 +142,6 @@ module Clerk
       end
 
       JWT::JWK.new(jwk.transform_keys(&:to_sym)).verify_key
-    end
-
-    def find_jwk(keys, kid)
-      Array(keys).find { |key| key['kid'] == kid }
     end
 
     # Mirrors isKeyCompatibleWithAlgorithm in @clerk/backend: the key type must

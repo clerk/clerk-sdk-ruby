@@ -99,6 +99,44 @@ class Es256VerificationTest < Minitest::Test
     assert_raises(JWT::IncorrectAlgorithm) { sdk.verify_token(hs256_token) }
   end
 
+  def test_algorithm_option_ignores_case_but_token_header_does_not
+    sdk, = build_sdk([@rsa_jwk, @ec_jwk])
+
+    assert_equal 'user_test', sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID), algorithms: ['rs256'])['sub']
+    assert_equal 'user_test', sdk.verify_token(sign(@ec_key, 'ES256', EC_KID), algorithms: [:es256])['sub']
+
+    # A token whose own alg header is lowercase is still rejected.
+    segments = [{alg: 'rs256', kid: RSA_KID}, {sub: 'user_test', exp: Time.now.to_i + 3600}]
+               .map { |part| Base64.urlsafe_encode64(JSON.generate(part), padding: false) }
+    signature = @rsa_key.sign('SHA256', segments.join('.'))
+    token = [*segments, Base64.urlsafe_encode64(signature, padding: false)].join('.')
+    assert_raises(JWT::IncorrectAlgorithm) { sdk.verify_token(token, algorithms: ['rs256']) }
+  end
+
+  def test_token_without_kid_raises_the_jwt_gems_missing_kid_error
+    sdk, fetches = build_sdk([@rsa_jwk])
+
+    error = assert_raises(JWT::VerificationError) { sdk.verify_token(sign(@rsa_key, 'RS256', nil)) }
+    # jwt 3.3+ raises SignatureError for a missing kid; older 3.x has no such class.
+    assert_kind_of JWT::SignatureError, error if defined?(JWT::SignatureError)
+    assert_empty fetches
+  end
+
+  def test_fetch_returns_the_cached_keys
+    # GIVEN a JWKS that gains the EC key after the first load
+    sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk])
+    cache = ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
+
+    # THEN fetch loads the keys once and then serves them from the cache
+    assert_equal([RSA_KID], cache.fetch(sdk).map { |key| key['kid'] })
+    assert_equal([RSA_KID], cache.fetch(sdk).map { |key| key['kid'] })
+    assert_equal 1, fetches.size
+
+    # AND kid_not_found loads them again
+    assert_equal([RSA_KID, EC_KID], cache.fetch(sdk, kid_not_found: true).map { |key| key['kid'] })
+    assert_equal 2, fetches.size
+  end
+
   def test_unknown_kid_refetches_once_then_verifies
     # GIVEN cached keys that do not include the instance's EC key
     sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk])
@@ -157,26 +195,29 @@ class Es256VerificationTest < Minitest::Test
 
     # THEN keys that were already cached still verify
     assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
+
+    # AND another unknown kid does not refetch while the cooldown lasts
+    assert_raises(JWT::VerificationError) do
+      sdk.verify_token(sign(@ec_key, 'ES256', EC_KID))
+    end
+    assert_equal 2, fetches.size
   end
 
   def test_concurrent_unknown_kid_misses_share_one_refetch
-    # GIVEN several requests that read the cached keys and missed EC_KID
+    # GIVEN cached keys that lack EC_KID
     release = Queue.new
     sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk], on_fetch: ->(count) { release.pop if count == 2 })
     cache = ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
-    keys, generation = cache.fetch_with_generation(sdk)
-    refute(keys.any? { |key| key['kid'] == EC_KID })
+    assert cache.find(sdk, RSA_KID)
 
-    # WHEN they all refetch while the first refetch is held open
-    threads = Array.new(5) do
-      Thread.new { cache.fetch_with_generation(sdk, kid_not_found: true, seen_generation: generation).first }
-    end
+    # WHEN several requests miss EC_KID while the first refetch is held open
+    threads = Array.new(5) { Thread.new { cache.find(sdk, EC_KID) } }
     Thread.pass until fetches.size == 2
     sleep 0.2 # let the other threads queue behind the held refetch
     release << true
 
     # THEN one refetch serves all of them
-    threads.each { |thread| assert(thread.value.any? { |key| key['kid'] == EC_KID }) }
+    threads.each { |thread| assert_equal EC_KID, thread.value['kid'] }
     assert_equal 2, fetches.size
     assert_equal 'user_test', sdk.verify_token(sign(@ec_key, 'ES256', EC_KID))['sub']
     assert_equal 2, fetches.size
@@ -214,8 +255,13 @@ class Es256VerificationTest < Minitest::Test
     assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
     assert_operator fetches.size, :>, 1
 
-    # AND the next request tries the reload again
+    # AND later requests use the cached key without waiting on another reload
     attempts = fetches.size
+    sdk.verify_token(rsa_token)
+    assert_equal attempts, fetches.size
+
+    # AND the reload is tried again once the cooldown has passed
+    cache.instance_variable_set(:@last_failure, Time.now.to_i - ::Clerk::JWKSCache::LOAD_RETRY_COOLDOWN - 1)
     sdk.verify_token(rsa_token)
     assert_operator fetches.size, :>, attempts
   end
@@ -247,18 +293,35 @@ class Es256VerificationTest < Minitest::Test
     assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
   end
 
+  def test_jwks_load_uses_the_sdk_timeout
+    # GIVEN an SDK without a timeout, as the Rack middleware builds it, THEN
+    # the JWKS load sets none, so a slow response is waited for, not failed
+    sdk, _, timeouts = build_sdk([@rsa_jwk])
+    sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
+    assert_equal [nil], timeouts
+
+    # GIVEN an SDK with a timeout, THEN the JWKS load uses it
+    sdk, _, timeouts = build_sdk([@rsa_jwk], timeout_ms: 10_000)
+    sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
+    assert_equal [10.0], timeouts
+  end
+
   private
 
   # Builds an SDK whose JWKS endpoint serves each of `responses` in turn
   # (repeating the last one): an array of JWKs, :error for a failed fetch, or
   # :timeout for a request that times out. `on_fetch` is called with the fetch
-  # count before each response is returned.
-  def build_sdk(*responses, on_fetch: nil)
+  # count before each response is returned. `sdk_options` are passed to
+  # Clerk::SDK.new. Returns the SDK, the responses served, and the request
+  # timeout of each fetch.
+  def build_sdk(*responses, on_fetch: nil, **sdk_options)
     fetches = []
+    timeouts = []
     stubs = Faraday::Adapter::Test::Stubs.new
-    stubs.get('/v1/jwks') do
+    stubs.get('/v1/jwks') do |env|
       response = responses[[fetches.size, responses.size - 1].min]
       fetches << response
+      timeouts << env.request.timeout
       on_fetch&.call(fetches.size)
       case response
       when :timeout then raise Faraday::TimeoutError
@@ -271,9 +334,10 @@ class Es256VerificationTest < Minitest::Test
       # A unique secret key gives each test its own JWKS cache.
       secret_key: "sk_test_#{SecureRandom.hex(8)}",
       client: Faraday.new { |builder| builder.adapter :test, stubs },
-      server_url: 'https://api.clerk.com/v1'
+      server_url: 'https://api.clerk.com/v1',
+      **sdk_options
     )
-    [sdk, fetches]
+    [sdk, fetches, timeouts]
   end
 
   def without_alg(jwk)
