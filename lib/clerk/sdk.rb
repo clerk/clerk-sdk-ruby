@@ -83,7 +83,8 @@ module Clerk
     # JWKS loads use the SDK's `timeout_ms` and retry for at most
     # JWKSCache::FETCH_MAX_ELAPSED_MS. If a load fails, the cached keys keep
     # being used and no reload is tried for JWKSCache::LOAD_RETRY_COOLDOWN seconds.
-    # In order to invalidate the cache, pass `force_refresh_jwks: true`.
+    # In order to invalidate the cache, pass `force_refresh_jwks: true`; if that
+    # reload fails, the token fails verification.
     #
     # `timeout` is the leeway, in seconds, allowed when checking the token's exp claim.
     def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5)

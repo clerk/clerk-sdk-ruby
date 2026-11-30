@@ -203,6 +203,22 @@ class Es256VerificationTest < Minitest::Test
     assert_equal 2, fetches.size
   end
 
+  def test_failed_forced_refresh_does_not_fall_back_to_cached_keys
+    # GIVEN cached keys, and a JWKS endpoint that then starts failing
+    sdk, fetches = build_sdk([@rsa_jwk], :error)
+    rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
+    sdk.verify_token(rsa_token)
+
+    # WHEN a forced refresh fails, THEN the token fails rather than
+    # verifying with a key the JWKS may no longer hold
+    assert_raises(JWT::VerificationError) { sdk.verify_token(rsa_token, force_refresh_jwks: true) }
+    assert_nil ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope).fetch(sdk, force_refresh: true)
+    assert_equal 3, fetches.size
+
+    # AND ordinary verification still uses the cached key
+    assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
+  end
+
   def test_concurrent_unknown_kid_misses_share_one_refetch
     # GIVEN cached keys that lack EC_KID
     release = Queue.new

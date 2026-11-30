@@ -42,7 +42,8 @@ module Clerk
       keys, generation, cooling_down, expired = state
       return keys if keys && !force_refresh && (cooling_down || !(kid_not_found || expired))
 
-      reload(sdk, generation)
+      keys, loaded = reload(sdk, generation)
+      keys if loaded || !force_refresh
     end
 
     # Returns the JWK (a hash with string keys) whose kid matches, or nil.
@@ -53,12 +54,16 @@ module Clerk
     # load replaces the cached keys, so a key removed from the JWKS stops being
     # trusted. For LOAD_RETRY_COOLDOWN seconds after a failed load, the cached
     # keys are used as they are.
+    #
+    # With `force_refresh`, a failed load returns nil instead of the cached
+    # key: callers force a refresh to make sure a removed key stops verifying.
     def find(sdk, kid, force_refresh: false)
       keys, generation, cooling_down, expired = state
       jwk = keys&.find { |key| key['kid'] == kid }
       return jwk if keys && !force_refresh && (cooling_down || (jwk && !expired))
 
-      reload(sdk, generation)&.find { |key| key['kid'] == kid }
+      keys, loaded = reload(sdk, generation)
+      keys&.find { |key| key['kid'] == kid } if loaded || !force_refresh
     end
 
     private
@@ -78,7 +83,8 @@ module Clerk
     end
 
     # Loads the keys unless another caller loaded them after `generation`
-    # was read, then returns the cached keys. Concurrent callers share one load.
+    # was read, then returns the cached keys and whether that load
+    # succeeded. Concurrent callers share one load.
     def reload(sdk, generation)
       @load_lock.synchronize do
         # Only the holder of @load_lock changes @generation, so it can be
@@ -86,7 +92,8 @@ module Clerk
         refresh(sdk) if @generation == generation
       end
 
-      @lock.with_read_lock { @jwks }
+      # A successful load clears @last_failure and a failed one sets it.
+      @lock.with_read_lock { [@jwks, @last_failure.nil?] }
     end
 
     # Must be called with @load_lock held.
