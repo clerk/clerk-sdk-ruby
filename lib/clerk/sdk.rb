@@ -17,6 +17,11 @@ module Clerk
     # How often (in seconds) should JWKs be refreshed
     JWKS_CACHE_LIFETIME = 3600 # 1 hour
 
+    # Signature algorithms #verify_token can accept. Clerk signs session tokens
+    # with the instance's RSA key (RS256) or its EC P-256 key (ES256).
+    SUPPORTED_ALGORITHMS = %w[RS256 RS384 RS512 ES256].freeze
+    DEFAULT_ALGORITHMS = %w[RS256 ES256].freeze
+
     # One JWKS cache per Clerk instance. A single process-wide cache would let a
     # token minted by one instance verify against another, since the keys it
     # holds are whichever instance refreshed last and no issuer check runs.
@@ -66,19 +71,31 @@ module Clerk
 
     # Decode the JWT and verify it's valid (verify claims, signature etc.) using the provided algorithms.
     #
-    # JWKS are cached for JWKS_CACHE_LIFETIME seconds, in order to avoid unecessary roundtrips.
-    # In order to invalidate the cache, pass `force_refresh_jwks: true`.
+    # The token is verified with the instance's JWKS key whose kid matches the
+    # token's kid header. The key decides which algorithm the signature may use:
+    # an RSA key verifies RS256 (and RS384/RS512 when passed in `algorithms`)
+    # and an EC P-256 key verifies ES256, so a token never chooses an
+    # algorithm its key was not made for. `algorithms` can only narrow
+    # SUPPORTED_ALGORITHMS.
     #
-    # A timeout for the request to the JWKs endpoint can be set with the `timeout` argument.
-    def verify_token(token, force_refresh_jwks: false, algorithms: ['RS256'], timeout: 5)
-      jwk_loader = lambda do |options|
-        # JWT.decode requires that the 'keys' key in the Hash is a symbol (as
-        # opposed to a string which our SDK returns by default)
-        {keys: SDK.jwks_cache(@jwks_cache_scope).fetch(self, kid_not_found: options[:invalidate] || options[:kid_not_found], force_refresh: force_refresh_jwks)}
-      end
+    # JWKS are cached for JWKS_CACHE_LIFETIME seconds, in order to avoid unecessary roundtrips.
+    # A token whose kid is not cached refetches the JWKS once before failing,
+    # at most once every JWKSCache::KID_MISS_REFETCH_INTERVAL seconds.
+    # JWKS loads use the SDK's `timeout_ms` and retry for at most
+    # JWKSCache::FETCH_MAX_ELAPSED_MS. If a load fails, the cached keys keep
+    # being used and no reload is tried for JWKSCache::LOAD_RETRY_COOLDOWN seconds.
+    # In order to invalidate the cache, pass `force_refresh_jwks: true`; if that
+    # reload fails, the token fails verification.
+    #
+    # `timeout` is the leeway, in seconds, allowed when checking the token's exp claim.
+    def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5)
+      # The jwt gem matches algorithm names ignoring case, so callers may pass 'rs256'.
+      algorithms = Array(algorithms).map { |alg| alg.to_s.upcase } & SUPPORTED_ALGORITHMS
 
       begin
-        claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout, jwks: jwk_loader).first
+        claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout) do |header|
+          verification_key(header, force_refresh: force_refresh_jwks)
+        end.first
       rescue JWT::ExpiredSignature => e
         raise e
       rescue JWT::InvalidIatError => e
@@ -107,6 +124,40 @@ module Clerk
     end
 
     private
+
+    # Returns the public key for the JWKS entry whose kid matches the token's
+    # kid header, refetching the JWKS once if no cached key matches. The kid is
+    # compared as an opaque string: ES256 kids are composite
+    # (`ins_<instance id>:<key id>`).
+    def verification_key(header, force_refresh: false)
+      kid = header['kid']
+      # The jwt gem's own JWKS lookup raises SignatureError for a missing kid
+      # (DecodeError before jwt 3.3), and callers may rescue that.
+      # VerificationError is a subclass of it in every jwt 3.x.
+      raise JWT::VerificationError, 'Token is missing the kid header' unless kid.is_a?(String) && !kid.empty?
+
+      jwk = SDK.jwks_cache(@jwks_cache_scope).find(self, kid, force_refresh: force_refresh)
+      raise JWT::VerificationError, "Could not find public key for kid #{kid}" unless jwk
+
+      unless key_compatible_with_algorithm?(jwk, header['alg'])
+        raise JWT::IncorrectAlgorithm, "Token algorithm #{header['alg']} cannot be verified with the key for kid #{kid}"
+      end
+
+      JWT::JWK.new(jwk.transform_keys(&:to_sym)).verify_key
+    end
+
+    # Mirrors isKeyCompatibleWithAlgorithm in @clerk/backend: the key type must
+    # match the algorithm family, ES256 needs a P-256 key, and a key that
+    # declares an alg only verifies that alg.
+    def key_compatible_with_algorithm?(jwk, alg)
+      return false if jwk['alg'] && jwk['alg'] != alg
+
+      case alg
+      when 'RS256', 'RS384', 'RS512' then jwk['kty'] == 'RSA'
+      when 'ES256' then jwk['kty'] == 'EC' && jwk['crv'] == 'P-256'
+      else false
+      end
+    end
 
     # Decodes the `fea`/`o.per`/`o.fpm` triple of a v2 session token into
     # `org:<feature>:<action>` permission strings. Anything that cannot be
