@@ -149,3 +149,11 @@ Based on:
 - [ruby v9.0.0] .
 ### Releases
 - [Ruby Gems v9.0.0] https://rubygems.org/gems/clerk-sdk-ruby/versions/9.0.0 - .
+
+## 2026-11-30 13:41:10
+### Changes
+- Verify ES256 session tokens, and handle signing keys being added to or removed from the JWKS (#149).
+### Generated
+- [ruby v9.1.0] .
+### Releases
+- [Ruby Gems v9.1.0] https://rubygems.org/gems/clerk-sdk-ruby/versions/9.1.0 - .
