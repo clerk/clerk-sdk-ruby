@@ -17,6 +17,10 @@ class Es256VerificationTest < Minitest::Test
   RSA_KID = 'ins_test'
   EC_KID = 'ins_test:ik_test'
 
+  # Like rack-timeout's exception, it is not a StandardError, so a request
+  # timeout can interrupt a JWKS load past `rescue => e` clauses.
+  class RequestTimeout < Exception; end # rubocop:disable Lint/InheritException
+
   def setup
     @rsa_key = OpenSSL::PKey::RSA.generate(2048)
     @ec_key = OpenSSL::PKey::EC.generate('prime256v1')
@@ -132,7 +136,8 @@ class Es256VerificationTest < Minitest::Test
     assert_equal([RSA_KID], cache.fetch(sdk).map { |key| key['kid'] })
     assert_equal 1, fetches.size
 
-    # AND kid_not_found loads them again
+    # AND kid_not_found loads them again once the refetch interval has passed
+    allow_kid_miss_refetch(sdk)
     assert_equal([RSA_KID, EC_KID], cache.fetch(sdk, kid_not_found: true).map { |key| key['kid'] })
     assert_equal 2, fetches.size
   end
@@ -142,6 +147,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk])
     sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
     assert_equal 1, fetches.size
+    allow_kid_miss_refetch(sdk)
 
     # WHEN an ES256 token arrives, THEN one refetch picks up the new key
     claims = sdk.verify_token(sign(@ec_key, 'ES256', EC_KID))
@@ -158,6 +164,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk, @ec_jwk])
     sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
     stray_key = OpenSSL::PKey::EC.generate('prime256v1')
+    allow_kid_miss_refetch(sdk)
 
     # WHEN a token names a kid the JWKS does not hold, THEN it fails after one refetch
     error = assert_raises(JWT::VerificationError) do
@@ -173,6 +180,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, = build_sdk([@rsa_jwk], [@ec_jwk])
     rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
     sdk.verify_token(rsa_token)
+    allow_kid_miss_refetch(sdk)
 
     # WHEN an unknown kid triggers a refetch
     sdk.verify_token(sign(@ec_key, 'ES256', EC_KID))
@@ -186,6 +194,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk], :error)
     rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
     sdk.verify_token(rsa_token)
+    allow_kid_miss_refetch(sdk)
 
     # WHEN a token with an unknown kid triggers a failed refetch
     assert_raises(JWT::VerificationError) do
@@ -225,6 +234,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk], on_fetch: ->(count) { release.pop if count == 2 })
     cache = ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
     assert cache.find(sdk, RSA_KID)
+    allow_kid_miss_refetch(sdk)
 
     # WHEN several requests miss EC_KID while the first refetch is held open
     threads = Array.new(5) { Thread.new { cache.find(sdk, EC_KID) } }
@@ -245,6 +255,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk], [@rsa_jwk, @ec_jwk], on_fetch: ->(count) { release.pop if count == 2 })
     rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
     sdk.verify_token(rsa_token)
+    allow_kid_miss_refetch(sdk)
     refetching = Thread.new { sdk.verify_token(sign(@ec_key, 'ES256', EC_KID)) }
     Thread.pass until fetches.size == 2
 
@@ -294,6 +305,7 @@ class Es256VerificationTest < Minitest::Test
     sdk, fetches = build_sdk([@rsa_jwk], :timeout)
     rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
     sdk.verify_token(rsa_token)
+    allow_kid_miss_refetch(sdk)
 
     # WHEN an unknown kid triggers a refetch that times out, THEN the token
     # fails verification instead of raising a transport error, within the
@@ -322,11 +334,78 @@ class Es256VerificationTest < Minitest::Test
     assert_equal [10.0], timeouts
   end
 
+  def test_unknown_kid_refetches_at_most_once_per_interval
+    # GIVEN keys that were just loaded
+    sdk, fetches = build_sdk([@rsa_jwk])
+    sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
+    stray_key = OpenSSL::PKey::EC.generate('prime256v1')
+
+    # WHEN tokens with made-up kids arrive right after that load
+    3.times do |i|
+      assert_raises(JWT::VerificationError) { sdk.verify_token(sign(stray_key, 'ES256', "ins_other:ik_#{i}")) }
+    end
+
+    # THEN none of them reaches the Backend API
+    assert_equal 1, fetches.size
+
+    # AND once the interval has passed, the next miss refetches
+    allow_kid_miss_refetch(sdk)
+    assert_raises(JWT::VerificationError) { sdk.verify_token(sign(stray_key, 'ES256', 'ins_other:ik_late')) }
+    assert_equal 2, fetches.size
+  end
+
+  def test_interrupted_reload_still_counts_as_a_failed_load
+    # GIVEN cached keys past their lifetime, and a reload that a request
+    # timeout interrupts before the load can record its outcome
+    sdk, = build_sdk([@rsa_jwk])
+    rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
+    sdk.verify_token(rsa_token)
+    cache = ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
+    cache.instance_variable_set(:@last_update, Time.now.to_i - ::Clerk::SDK::JWKS_CACHE_LIFETIME - 1)
+    loads = 0
+    cache.define_singleton_method(:load_keys) do |_sdk|
+      loads += 1
+      raise RequestTimeout
+    end
+
+    # WHEN the reload is interrupted, THEN the interrupt reaches the caller
+    assert_raises(RequestTimeout) { sdk.verify_token(rsa_token) }
+
+    # AND later requests use the cached key instead of starting another load
+    assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
+    assert_equal 1, loads
+  end
+
+  def test_request_timeout_during_jwks_call_keeps_cached_keys
+    # GIVEN cached keys past their lifetime, and a JWKS call that a request
+    # timeout interrupts (the generated client re-raises it as a RuntimeError)
+    sdk, fetches = build_sdk([@rsa_jwk], :interrupt)
+    rsa_token = sign(@rsa_key, 'RS256', RSA_KID)
+    sdk.verify_token(rsa_token)
+    cache = ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
+    cache.instance_variable_set(:@last_update, Time.now.to_i - ::Clerk::SDK::JWKS_CACHE_LIFETIME - 1)
+
+    # WHEN the reload is interrupted, THEN the token verifies with the cached key
+    assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
+
+    # AND the next request does not call the JWKS endpoint again
+    assert_equal 'user_test', sdk.verify_token(rsa_token)['sub']
+    assert_equal 2, fetches.size
+  end
+
+  def test_malformed_jwks_fails_verification_with_a_jwt_error
+    sdk, = build_sdk(:malformed)
+
+    assert_raises(JWT::VerificationError) { sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID)) }
+  end
+
   private
 
   # Builds an SDK whose JWKS endpoint serves each of `responses` in turn
-  # (repeating the last one): an array of JWKs, :error for a failed fetch, or
-  # :timeout for a request that times out. `on_fetch` is called with the fetch
+  # (repeating the last one): an array of JWKs, :error for a failed fetch,
+  # :timeout for a request that times out, :interrupt for a request that a
+  # request timeout interrupts, or :malformed for a 200 with an unusable body.
+  # `on_fetch` is called with the fetch
   # count before each response is returned. `sdk_options` are passed to
   # Clerk::SDK.new. Returns the SDK, the responses served, and the request
   # timeout of each fetch.
@@ -341,6 +420,8 @@ class Es256VerificationTest < Minitest::Test
       on_fetch&.call(fetches.size)
       case response
       when :timeout then raise Faraday::TimeoutError
+      when :interrupt then raise RequestTimeout
+      when :malformed then [200, {'Content-Type' => 'application/json'}, '{"keys":[null]}']
       when :error then [429, {'Content-Type' => 'application/json'}, JSON.generate(errors: [])]
       else [200, {'Content-Type' => 'application/json'}, JSON.generate(keys: response)]
       end
@@ -354,6 +435,13 @@ class Es256VerificationTest < Minitest::Test
       **sdk_options
     )
     [sdk, fetches, timeouts]
+  end
+
+  # Makes the next unknown kid refetch, as if KID_MISS_REFETCH_INTERVAL had
+  # passed since the last load.
+  def allow_kid_miss_refetch(sdk)
+    ::Clerk::SDK.jwks_cache(sdk.jwks_cache_scope)
+                .instance_variable_set(:@last_attempt, Time.now.to_i - ::Clerk::JWKSCache::KID_MISS_REFETCH_INTERVAL)
   end
 
   def without_alg(jwk)

@@ -79,7 +79,8 @@ module Clerk
     # SUPPORTED_ALGORITHMS.
     #
     # JWKS are cached for JWKS_CACHE_LIFETIME seconds, in order to avoid unecessary roundtrips.
-    # A token whose kid is not cached refetches the JWKS once before failing.
+    # A token whose kid is not cached refetches the JWKS once before failing,
+    # at most once every JWKSCache::KID_MISS_REFETCH_INTERVAL seconds.
     # JWKS loads use the SDK's `timeout_ms` and retry for at most
     # JWKSCache::FETCH_MAX_ELAPSED_MS. If a load fails, the cached keys keep
     # being used and no reload is tried for JWKSCache::LOAD_RETRY_COOLDOWN seconds.
