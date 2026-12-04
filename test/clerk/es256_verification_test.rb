@@ -22,7 +22,7 @@ class Es256VerificationTest < Minitest::Test
   class RequestTimeout < Exception; end # rubocop:disable Lint/InheritException
 
   def setup
-    @rsa_key = OpenSSL::PKey::RSA.generate(2048)
+    @rsa_key = OpenSSL::PKey::RSA.generate(3072)
     @ec_key = OpenSSL::PKey::EC.generate('prime256v1')
     @rsa_jwk = JWT::JWK.new(@rsa_key, {kid: RSA_KID, alg: 'RS256', use: 'sig'}).export
     @ec_jwk = JWT::JWK.new(@ec_key, {kid: EC_KID, alg: 'ES256', use: 'sig'}).export
@@ -43,6 +43,20 @@ class Es256VerificationTest < Minitest::Test
     claims = sdk.verify_token(sign(@rsa_key, 'RS256', RSA_KID))
 
     assert_equal 'user_test', claims['sub']
+  end
+
+  # Instances sign with 2048-bit RSA keys today and are moving to 3072-bit
+  # keys, so tokens signed with either size must verify against the JWKS.
+  [2048, 3072].each do |bits|
+    define_method(:"test_rs256_token_verifies_with_#{bits}_bit_rsa_key") do
+      rsa_key = OpenSSL::PKey::RSA.generate(bits)
+      sdk, fetches = build_sdk([JWT::JWK.new(rsa_key, {kid: RSA_KID, alg: 'RS256', use: 'sig'}).export])
+
+      claims = sdk.verify_token(sign(rsa_key, 'RS256', RSA_KID))
+
+      assert_equal 'user_test', claims['sub']
+      assert_equal 1, fetches.size
+    end
   end
 
   def test_es256_token_with_rsa_key_kid_is_rejected
