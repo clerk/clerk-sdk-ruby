@@ -48,7 +48,7 @@ class JwksCacheScopingTest < Minitest::Test
   private
 
   def build_tenant(name)
-    key = OpenSSL::PKey::RSA.generate(2048)
+    key = OpenSSL::PKey::RSA.generate(3072)
     kid = "ins_#{name}"
     jwk = {
       kty: 'RSA', use: 'sig', alg: 'RS256', kid: kid,
