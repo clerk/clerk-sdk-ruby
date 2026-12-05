@@ -146,19 +146,34 @@ module Clerk
             response: http_response
           )
           response_data = http_response.env.response_body
-          obj = Crystalline.unmarshal_json(::JSON.parse(response_data), Crystalline::Array.new(Models::Components::User))
+          obj = Crystalline.unmarshal_json(::JSON.parse(response_data), Crystalline::Union.new(Crystalline::Array.new(Models::Components::User), Models::Components::UserCursorPage))
           response = Models::Operations::GetUserListResponse.new(
             status_code: http_response.status,
             content_type: content_type,
             raw_response: http_response,
-            user_list: obj
+            user_list_or_cursor_page: obj
           )
 
           return response
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['400', '401', '422'])
+      elsif Utils.match_status_code(http_response.status, ['400', '401', '403', '422'])
+        if Utils.match_content_type(content_type, 'application/json')
+          http_response = @sdk_configuration.hooks.after_success(
+            hook_ctx: SDKHooks::AfterSuccessHookContext.new(
+              hook_ctx: hook_ctx
+            ),
+            response: http_response
+          )
+          response_data = http_response.env.response_body
+          obj = Crystalline.unmarshal_json(::JSON.parse(response_data), Models::Errors::ClerkErrors)
+          obj.raw_response = http_response
+          raise obj
+        else
+          raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
+        end
+      elsif Utils.match_status_code(http_response.status, ['503'])
         if Utils.match_content_type(content_type, 'application/json')
           http_response = @sdk_configuration.hooks.after_success(
             hook_ctx: SDKHooks::AfterSuccessHookContext.new(
@@ -477,11 +492,12 @@ module Clerk
 
 
     
-    def get(user_id:, retries: nil, timeout_ms: nil, http_headers: nil)
+    def get(user_id:, include_directory_data: nil, retries: nil, timeout_ms: nil, http_headers: nil)
       # get - Retrieve a user
       # Retrieve the details of a user
       request = Models::Operations::GetUserRequest.new(
-        user_id: user_id
+        user_id: user_id,
+        include_directory_data: include_directory_data
       )
       url, params = @sdk_configuration.get_server_details
       base_url = Utils.template_url(url, params)
@@ -493,6 +509,7 @@ module Clerk
       )
       headers = {}
       
+      query_params = Utils.get_query_params(Models::Operations::GetUserRequest, request, nil)
       headers['Accept'] = 'application/json'
       headers['user-agent'] = @sdk_configuration.user_agent
       retries ||= @sdk_configuration.retry_config
@@ -534,6 +551,7 @@ module Clerk
         http_response = connection.get(url) do |req|
           req.headers.merge!(headers)
           req.options.timeout = timeout unless timeout.nil?
+          req.params = query_params
           Utils.configure_request_security(req, security)
           http_headers&.each do |key, value|
             req.headers[key.to_s] = value
@@ -594,7 +612,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['400', '401', '404'])
+      elsif Utils.match_status_code(http_response.status, ['400', '401', '404', '422'])
         if Utils.match_content_type(content_type, 'application/json')
           http_response = @sdk_configuration.hooks.after_success(
             hook_ctx: SDKHooks::AfterSuccessHookContext.new(
@@ -3872,7 +3890,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '422', '4XX'])
+      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '422', '429', '4XX'])
         raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'API error occurred'
       elsif Utils.match_status_code(http_response.status, ['5XX'])
         raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'API error occurred'
@@ -4031,7 +4049,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '422', '4XX'])
+      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '422', '429', '4XX'])
         raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'API error occurred'
       elsif Utils.match_status_code(http_response.status, ['5XX'])
         raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'API error occurred'
@@ -5645,6 +5663,8 @@ module Clerk
     def set_password_compromised(user_id:, body: nil, retries: nil, timeout_ms: nil, http_headers: nil)
       # set_password_compromised - Set a user's password as compromised
       # Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+      # When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.
+      # Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
       request = Models::Operations::SetUserPasswordCompromisedRequest.new(
         user_id: user_id,
         body: body

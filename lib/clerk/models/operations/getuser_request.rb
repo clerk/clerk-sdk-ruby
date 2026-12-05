@@ -14,16 +14,21 @@ module Clerk
 
         # The ID of the user to retrieve
         field :user_id, ::String, { 'path_param': { 'field_name': 'user_id', 'style': 'simple', 'explode': false } }
+        # When `true`, the user includes `directories`, their Directory Sync links and the groups they
+        # belong to in each directory.
+        field :include_directory_data, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'query_param': { 'field_name': 'include_directory_data', 'style': 'form', 'explode': true } }
 
         
-        def initialize(user_id:)
+        def initialize(user_id:, include_directory_data: nil)
           @user_id = user_id
+          @include_directory_data = include_directory_data
         end
 
         
         def ==(other)
           return false unless other.is_a? self.class
           return false unless @user_id == other.user_id
+          return false unless @include_directory_data == other.include_directory_data
           true
         end
       end
