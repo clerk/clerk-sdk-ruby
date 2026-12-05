@@ -15,6 +15,7 @@ module Clerk
         # Returns OAuth applications with names that match the given query, via case-insensitive partial match.
         # Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for
         # resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
+        # To look up a client by its Client ID Metadata Document URL, also set `client_id_metadata_document=true`.
         field :name_query, Crystalline::Nilable.new(::String), { 'query_param': { 'field_name': 'name_query', 'style': 'form', 'explode': true } }
         # Applies a limit to the number of results returned.
         # Can be used for paginating the results together with `offset`.
@@ -30,13 +31,18 @@ module Clerk
         # If you don't use `+` or `-`, then `+` is implied. We only support one `order_by` parameter, and if multiple `order_by` parameters are provided, we will only keep the first one. For example,
         # if you pass `order_by=name&order_by=created_at`, we will consider only the first `order_by` parameter, which is `name`. The `created_at` parameter will be ignored in this case.
         field :order_by, Crystalline::Nilable.new(::String), { 'query_param': { 'field_name': 'order_by', 'style': 'form', 'explode': true } }
+        # Set to `true` to list only the clients identified by a Client ID Metadata Document (CIMD), both
+        # pre-registered and implicitly provisioned. When omitted or `false`, only regular OAuth applications are
+        # returned.
+        field :client_id_metadata_document, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'query_param': { 'field_name': 'client_id_metadata_document', 'style': 'form', 'explode': true } }
 
         
-        def initialize(name_query: nil, limit: 10, offset: 0, order_by: '+created_at')
+        def initialize(name_query: nil, limit: 10, offset: 0, order_by: '+created_at', client_id_metadata_document: false)
           @name_query = name_query
           @limit = limit
           @offset = offset
           @order_by = order_by
+          @client_id_metadata_document = client_id_metadata_document
         end
 
         
@@ -46,6 +52,7 @@ module Clerk
           return false unless @limit == other.limit
           return false unless @offset == other.offset
           return false unless @order_by == other.order_by
+          return false unless @client_id_metadata_document == other.client_id_metadata_document
           true
         end
       end

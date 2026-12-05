@@ -35,7 +35,7 @@ module Clerk
         # Unix timestamp of creation
         #
         field :created_at, ::Integer, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('created_at'), required: true } }
-        # Unix timestamp of creation
+        # Unix timestamp of last update.
         #
         field :updated_at, ::Integer, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('updated_at'), required: true } }
         # Please use `image_url` instead

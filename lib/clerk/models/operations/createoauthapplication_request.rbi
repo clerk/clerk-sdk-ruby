@@ -10,6 +10,8 @@ end
 class Clerk::Models::Operations::CreateOAuthApplicationRequest
   def name(); end
   def name=(str_); end
+  def client_id_metadata_document_url(); end
+  def client_id_metadata_document_url=(str_); end
   def token_exchange_enabled(); end
   def token_exchange_enabled=(str_); end
   def adopt_audience_resource(); end

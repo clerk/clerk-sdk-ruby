@@ -22,6 +22,8 @@ class Clerk::Models::Components::Key
   def e=(str_); end
   def x(); end
   def x=(str_); end
+  def y(); end
+  def y=(str_); end
   def crv(); end
   def crv=(str_); end
 end

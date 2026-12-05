@@ -24,6 +24,9 @@ module Clerk
         field :client_id, ::String, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id'), required: true } }
 
         field :dynamically_registered, Crystalline::Boolean.new, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('dynamically_registered'), required: true } }
+        # True when `client_id` is the HTTPS URL of the client's Client ID Metadata Document (CIMD) rather than an identifier Clerk generated. The metadata document defines the client's redirect URIs. Clerk always makes these clients public, with PKCE and the consent screen required.
+        #
+        field :client_id_metadata_document, Crystalline::Boolean.new, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id_metadata_document'), required: true } }
 
         field :consent_screen_enabled, Crystalline::Boolean.new, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('consent_screen_enabled'), required: true } }
 
@@ -62,19 +65,23 @@ module Clerk
         field :updated_at, ::Integer, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('updated_at'), required: true } }
 
         field :client_uri, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_uri'), required: true } }
-
+        # The URL of the application's logo. For a client identified by a Client ID Metadata Document, this is the copy of the document's `logo_uri` that Clerk imports and hosts. Clerk starts the import when the client is registered or first starts an OAuth flow, and this is null until the import finishes.
+        #
         field :client_image_url, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_image_url'), required: true } }
+
+        field :client_id_metadata_document_details, Crystalline::Nilable.new(Models::Components::OAuthApplicationClientIdMetadataDocumentDetails), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id_metadata_document_details'), required: true } }
         # The active application audience URI, whose registry identity is permanently reserved to this application.
         field :audience_uri, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('audience_uri'), required: true } }
 
         
-        def initialize(object:, id:, instance_id:, name:, client_id:, dynamically_registered:, consent_screen_enabled:, pkce_required:, token_exchange_enabled:, device_authorization_grant_enabled:, public:, scopes:, redirect_uris:, callback_url:, authorize_url:, token_fetch_url:, user_info_url:, discovery_url:, token_introspection_url:, created_at:, updated_at:, client_uri: nil, client_image_url: nil, audience_uri: nil)
+        def initialize(object:, id:, instance_id:, name:, client_id:, dynamically_registered:, client_id_metadata_document:, consent_screen_enabled:, pkce_required:, token_exchange_enabled:, device_authorization_grant_enabled:, public:, scopes:, redirect_uris:, callback_url:, authorize_url:, token_fetch_url:, user_info_url:, discovery_url:, token_introspection_url:, created_at:, updated_at:, client_uri: nil, client_image_url: nil, client_id_metadata_document_details: nil, audience_uri: nil)
           @object = object
           @id = id
           @instance_id = instance_id
           @name = name
           @client_id = client_id
           @dynamically_registered = dynamically_registered
+          @client_id_metadata_document = client_id_metadata_document
           @consent_screen_enabled = consent_screen_enabled
           @pkce_required = pkce_required
           @token_exchange_enabled = token_exchange_enabled
@@ -92,6 +99,7 @@ module Clerk
           @updated_at = updated_at
           @client_uri = client_uri
           @client_image_url = client_image_url
+          @client_id_metadata_document_details = client_id_metadata_document_details
           @audience_uri = audience_uri
         end
 
@@ -104,6 +112,7 @@ module Clerk
           return false unless @name == other.name
           return false unless @client_id == other.client_id
           return false unless @dynamically_registered == other.dynamically_registered
+          return false unless @client_id_metadata_document == other.client_id_metadata_document
           return false unless @consent_screen_enabled == other.consent_screen_enabled
           return false unless @pkce_required == other.pkce_required
           return false unless @token_exchange_enabled == other.token_exchange_enabled
@@ -121,6 +130,7 @@ module Clerk
           return false unless @updated_at == other.updated_at
           return false unless @client_uri == other.client_uri
           return false unless @client_image_url == other.client_image_url
+          return false unless @client_id_metadata_document_details == other.client_id_metadata_document_details
           return false unless @audience_uri == other.audience_uri
           true
         end

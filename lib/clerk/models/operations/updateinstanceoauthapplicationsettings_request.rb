@@ -12,6 +12,8 @@ module Clerk
         
         include Crystalline::MetadataFields
 
+        # Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use. Omit this field to leave the setting unchanged.
+        field :refresh_token_rotation_grace_period, Crystalline::Nilable.new(::Integer), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('refresh_token_rotation_grace_period') } }
         # Whether dynamic OAuth client registration is enabled for the instance (RFC 7591).
         field :dynamic_oauth_client_registration, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('dynamic_oauth_client_registration') } }
         # Administrator-selected scope ceiling for dynamically registered and automatically admitted CIMD clients. Null preserves registered client limits; defaults must be a subset. Fresh user consent is required for expansion.
@@ -27,6 +29,10 @@ module Clerk
         field :aud_claim_refresh_backfill_enabled, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('aud_claim_refresh_backfill_enabled') } }
         # Whether all new OAuth authorization-code requests must use PKCE with the S256 challenge method.
         field :pkce_required, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('pkce_required') } }
+        # Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+        field :revoke_oauth_grants_on_session_end, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('revoke_oauth_grants_on_session_end') } }
+        # Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
+        field :revoke_oauth_grants_on_password_change, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('revoke_oauth_grants_on_password_change') } }
         # Whether the instance advertises support for Client ID Metadata Documents in its OAuth authorization server metadata.
         field :client_id_metadata_documents_advertised, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id_metadata_documents_advertised') } }
         # When true, new unknown CIMD clients are rejected. Previously auto-connected and pre-registered clients remain admitted; deleting a client makes it unknown again.
@@ -35,7 +41,8 @@ module Clerk
         field :client_id_metadata_documents_block_implicitly_allowed_clients, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id_metadata_documents_block_implicitly_allowed_clients') } }
 
         
-        def initialize(dynamic_oauth_client_registration: nil, dynamic_client_allowed_scopes: nil, default_scopes: nil, oauth_jwt_access_tokens: nil, aud_claim_enabled: nil, aud_claim_refresh_backfill_enabled: nil, pkce_required: nil, client_id_metadata_documents_advertised: nil, client_id_metadata_documents_only_allow_pre_registered_clients: nil, client_id_metadata_documents_block_implicitly_allowed_clients: nil)
+        def initialize(refresh_token_rotation_grace_period: nil, dynamic_oauth_client_registration: nil, dynamic_client_allowed_scopes: nil, default_scopes: nil, oauth_jwt_access_tokens: nil, aud_claim_enabled: nil, aud_claim_refresh_backfill_enabled: nil, pkce_required: nil, revoke_oauth_grants_on_session_end: nil, revoke_oauth_grants_on_password_change: nil, client_id_metadata_documents_advertised: nil, client_id_metadata_documents_only_allow_pre_registered_clients: nil, client_id_metadata_documents_block_implicitly_allowed_clients: nil)
+          @refresh_token_rotation_grace_period = refresh_token_rotation_grace_period
           @dynamic_oauth_client_registration = dynamic_oauth_client_registration
           @dynamic_client_allowed_scopes = dynamic_client_allowed_scopes
           @default_scopes = default_scopes
@@ -43,6 +50,8 @@ module Clerk
           @aud_claim_enabled = aud_claim_enabled
           @aud_claim_refresh_backfill_enabled = aud_claim_refresh_backfill_enabled
           @pkce_required = pkce_required
+          @revoke_oauth_grants_on_session_end = revoke_oauth_grants_on_session_end
+          @revoke_oauth_grants_on_password_change = revoke_oauth_grants_on_password_change
           @client_id_metadata_documents_advertised = client_id_metadata_documents_advertised
           @client_id_metadata_documents_only_allow_pre_registered_clients = client_id_metadata_documents_only_allow_pre_registered_clients
           @client_id_metadata_documents_block_implicitly_allowed_clients = client_id_metadata_documents_block_implicitly_allowed_clients
@@ -51,6 +60,7 @@ module Clerk
         
         def ==(other)
           return false unless other.is_a? self.class
+          return false unless @refresh_token_rotation_grace_period == other.refresh_token_rotation_grace_period
           return false unless @dynamic_oauth_client_registration == other.dynamic_oauth_client_registration
           return false unless @dynamic_client_allowed_scopes == other.dynamic_client_allowed_scopes
           return false unless @default_scopes == other.default_scopes
@@ -58,6 +68,8 @@ module Clerk
           return false unless @aud_claim_enabled == other.aud_claim_enabled
           return false unless @aud_claim_refresh_backfill_enabled == other.aud_claim_refresh_backfill_enabled
           return false unless @pkce_required == other.pkce_required
+          return false unless @revoke_oauth_grants_on_session_end == other.revoke_oauth_grants_on_session_end
+          return false unless @revoke_oauth_grants_on_password_change == other.revoke_oauth_grants_on_password_change
           return false unless @client_id_metadata_documents_advertised == other.client_id_metadata_documents_advertised
           return false unless @client_id_metadata_documents_only_allow_pre_registered_clients == other.client_id_metadata_documents_only_allow_pre_registered_clients
           return false unless @client_id_metadata_documents_block_implicitly_allowed_clients == other.client_id_metadata_documents_block_implicitly_allowed_clients
