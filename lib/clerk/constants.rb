@@ -11,6 +11,9 @@ module Clerk
   HANDSHAKE_COOKIE = '__clerk_handshake'
   HANDSHAKE_COOKIE_DIRECTIVES_KEY = 'handshake'
 
+  SESSION_TOKEN_CATEGORY = 'cl_B7d4PD111AAA'
+  JWT_TEMPLATE_CATEGORY = 'cl_B7d4PD222AAA'
+
   # auth debug response headers
   AUTH_STATUS_HEADER = 'x-clerk-auth-status'
   AUTH_REASON_HEADER = 'x-clerk-auth-reason'

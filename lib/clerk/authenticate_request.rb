@@ -129,7 +129,8 @@ module Clerk
       session_token = nil
 
       # Return signed-out outcome if the handshake verification fails
-      handshake_payload = verify_token(auth_context.handshake_token)
+      # Handshake tokens may be minted without a category.
+      handshake_payload = verify_token(auth_context.handshake_token, token_categories: [SESSION_TOKEN_CATEGORY, nil])
       unless handshake_payload
         return signed_out(enforce_auth: true, reason: TokenVerificationErrorReason::JWK_FAILED_TO_RESOLVE)
       end
@@ -216,11 +217,11 @@ module Clerk
       url.query = ::Rack::Utils.build_query(qs)
     end
 
-    def verify_token(token, **opts)
+    def verify_token(token, token_categories: [SESSION_TOKEN_CATEGORY], **opts)
       return false if token.nil? || token.strip.empty?
 
       begin
-        sdk.verify_token(token, **opts)
+        sdk.verify_token(token, token_categories:, **opts)
       rescue JWT::ExpiredSignature, JWT::InvalidIatError => e
         raise e
       rescue JWT::DecodeError => _e

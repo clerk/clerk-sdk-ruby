@@ -99,7 +99,7 @@ class Es256VerificationTest < Minitest::Test
     p384_jwk = JWT::JWK.new(OpenSSL::PKey::EC.generate('secp384r1'), {kid: EC_KID, use: 'sig'}).export
     sdk, = build_sdk([p384_jwk])
     # The jwt gem refuses to sign ES256 with a P-384 key, so build the token by hand.
-    segments = [{alg: 'ES256', kid: EC_KID}, {sub: 'user_test', exp: Time.now.to_i + 3600}]
+    segments = [{alg: 'ES256', kid: EC_KID, cat: ::Clerk::SESSION_TOKEN_CATEGORY}, {sub: 'user_test', exp: Time.now.to_i + 3600}]
                .map { |part| Base64.urlsafe_encode64(JSON.generate(part), padding: false) }
     token = [*segments, Base64.urlsafe_encode64('x' * 64, padding: false)].join('.')
 
@@ -124,7 +124,7 @@ class Es256VerificationTest < Minitest::Test
     assert_equal 'user_test', sdk.verify_token(sign(@ec_key, 'ES256', EC_KID), algorithms: [:es256])['sub']
 
     # A token whose own alg header is lowercase is still rejected.
-    segments = [{alg: 'rs256', kid: RSA_KID}, {sub: 'user_test', exp: Time.now.to_i + 3600}]
+    segments = [{alg: 'rs256', kid: RSA_KID, cat: ::Clerk::SESSION_TOKEN_CATEGORY}, {sub: 'user_test', exp: Time.now.to_i + 3600}]
                .map { |part| Base64.urlsafe_encode64(JSON.generate(part), padding: false) }
     signature = @rsa_key.sign('SHA256', segments.join('.'))
     token = [*segments, Base64.urlsafe_encode64(signature, padding: false)].join('.')
@@ -463,6 +463,6 @@ class Es256VerificationTest < Minitest::Test
   end
 
   def sign(key, alg, kid)
-    JWT.encode({sub: 'user_test', exp: Time.now.to_i + 3600}, key, alg, {kid: kid})
+    JWT.encode({sub: 'user_test', exp: Time.now.to_i + 3600}, key, alg, {kid: kid, cat: ::Clerk::SESSION_TOKEN_CATEGORY})
   end
 end

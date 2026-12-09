@@ -22,6 +22,8 @@ module Clerk
     SUPPORTED_ALGORITHMS = %w[RS256 RS384 RS512 ES256].freeze
     DEFAULT_ALGORITHMS = %w[RS256 ES256].freeze
 
+    DEFAULT_TOKEN_CATEGORIES = [SESSION_TOKEN_CATEGORY, JWT_TEMPLATE_CATEGORY].freeze
+
     # One JWKS cache per Clerk instance. A single process-wide cache would let a
     # token minted by one instance verify against another, since the keys it
     # holds are whichever instance refreshed last and no issuer check runs.
@@ -88,12 +90,17 @@ module Clerk
     # reload fails, the token fails verification.
     #
     # `timeout` is the leeway, in seconds, allowed when checking the token's exp claim.
-    def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5)
+    #
+    # `token_categories` lists the accepted values of the token's `cat` header.
+    def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5,
+                     token_categories: DEFAULT_TOKEN_CATEGORIES)
       # The jwt gem matches algorithm names ignoring case, so callers may pass 'rs256'.
       algorithms = Array(algorithms).map { |alg| alg.to_s.upcase } & SUPPORTED_ALGORITHMS
 
       begin
         claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout) do |header|
+          raise JWT::DecodeError, 'Invalid token category' unless Array(token_categories).include?(header['cat'])
+
           verification_key(header, force_refresh: force_refresh_jwks)
         end.first
       rescue JWT::ExpiredSignature => e
