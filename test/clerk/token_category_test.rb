@@ -17,6 +17,7 @@ class TokenCategoryTest < Minitest::Test
   SESSION = ::Clerk::SESSION_TOKEN_CATEGORY
   M2M = 'cl_B7d4PD333AAA'
   ID_TOKEN = 'cl_B7d4PD444AAA'
+  DEV_SECRET_KEY = 'sk_test_development'
   Config = Struct.new(:secret_key, :publishable_key)
 
   def setup
@@ -68,7 +69,7 @@ class TokenCategoryTest < Minitest::Test
   def test_cookie_token_requires_session_category
     assert_signed_in(resolve(cookie_env(sign(cat: SESSION))))
 
-    [nil, TEMPLATE, ID_TOKEN].each do |cat|
+    [nil, TEMPLATE, M2M, ID_TOKEN].each do |cat|
       env = cookie_env(sign(cat: cat))
       status, = resolve(env)
 
@@ -94,10 +95,29 @@ class TokenCategoryTest < Minitest::Test
   end
 
   def test_handshake_session_token_requires_session_category
-    env = handshake_env(handshake_token(cat: SESSION, session_token: sign(cat: TEMPLATE)))
-    resolve(env)
+    [nil, TEMPLATE].each do |cat|
+      env = handshake_env(handshake_token(cat: SESSION, session_token: sign(cat: cat)))
+      resolve(env)
+
+      assert_nil env['clerk']
+    end
+  end
+
+  def test_development_leeway_retry_requires_session_category
+    calls = record_verify_token_calls
+    expired = {iat: Time.now.to_i - 7200, exp: Time.now.to_i - 3600}
+
+    env = handshake_env(handshake_token(cat: SESSION, session_token: sign(cat: SESSION, **expired)))
+
+    assert_signed_in(resolve(env, secret_key: DEV_SECRET_KEY))
+    assert_includes calls, {token_categories: [SESSION], timeout: 86_400}
+
+    calls.clear
+    env = handshake_env(handshake_token(cat: SESSION, session_token: sign(cat: TEMPLATE, **expired)))
+    resolve(env, secret_key: DEV_SECRET_KEY)
 
     assert_nil env['clerk']
+    assert_equal([[SESSION, nil], [SESSION]], calls.map { |opts| opts[:token_categories] })
   end
 
   private
@@ -126,8 +146,19 @@ class TokenCategoryTest < Minitest::Test
     ::Rack::MockRequest.env_for('https://example.com/', 'HTTP_COOKIE' => "__clerk_handshake=#{token}")
   end
 
-  def resolve(env)
-    config = Config.new(@secret_key, 'pk_live_Y2xlcmsuZXhhbXBsZS5jb20k')
+  def record_verify_token_calls
+    calls = []
+    original = @sdk.method(:verify_token)
+    @sdk.define_singleton_method(:verify_token) do |token, **opts|
+      calls << opts
+      original.call(token, **opts)
+    end
+    calls
+  end
+
+  def resolve(env, secret_key: @secret_key)
+    publishable_key = secret_key.start_with?('sk_test_') ? 'pk_test_Y2xlcmsuZXhhbXBsZS5jb20k' : 'pk_live_Y2xlcmsuZXhhbXBsZS5jb20k'
+    config = Config.new(secret_key, publishable_key)
     context = ::Clerk::AuthenticateContext.new(::Rack::Request.new(env), config)
     request = ::Clerk::AuthenticateRequest.new(context)
     sdk = @sdk

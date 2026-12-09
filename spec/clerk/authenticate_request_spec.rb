@@ -537,7 +537,7 @@ RSpec.describe Clerk::AuthenticateRequest do
       it 'should return signed out' do
         allow(auth_context).to receive(:handshake_token).and_return('')
 
-        expect(instance).to receive(:verify_token).with(auth_context.handshake_token).and_return(false)
+        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return(false)
         expect(instance).to receive(:signed_out).and_call_original
 
         status, headers = instance.send(:resolve_handshake, env)
@@ -552,10 +552,10 @@ RSpec.describe Clerk::AuthenticateRequest do
 
       before do
         allow(auth_context).to receive(:handshake_token).and_return('valid_token')
-        allow(instance).to receive(:verify_token).with(auth_context.handshake_token).and_return(false)
+        allow(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return(false)
         allow(instance).to receive(:signed_out).and_call_original
 
-        expect(instance).to receive(:verify_token).with(auth_context.handshake_token).and_return({
+        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return({
           Clerk::HANDSHAKE_COOKIE_DIRECTIVES_KEY => cookie_directives
         })
 
