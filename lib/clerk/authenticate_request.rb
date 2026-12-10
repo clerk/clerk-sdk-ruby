@@ -238,7 +238,7 @@ module Clerk
     def unverified_header(token)
       header = JWT.decode(token, nil, false).last
       header if header.is_a?(Hash)
-    rescue JWT::DecodeError, TypeError
+    rescue StandardError
       nil
     end
 

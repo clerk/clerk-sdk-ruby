@@ -94,6 +94,8 @@ module Clerk
     # `timeout` is the leeway, in seconds, allowed when checking the token's exp claim.
     #
     # `token_categories` lists the accepted values of the token's `cat` header.
+    #
+    # `required_claims` lists claim names, as strings, that must be present; their values aren't checked.
     def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5,
                      token_categories: DEFAULT_TOKEN_CATEGORIES, required_claims: DEFAULT_REQUIRED_CLAIMS)
       # The jwt gem matches algorithm names ignoring case, so callers may pass 'rs256'.

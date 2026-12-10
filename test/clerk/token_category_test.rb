@@ -92,6 +92,24 @@ class TokenCategoryTest < Minitest::Test
     assert_nil env['clerk']
   end
 
+  def test_non_object_header_is_rejected_without_raising
+    %w[bnVsbA.e30.eA dHJ1ZQ.e30.eA].each do |token|
+      status, _headers, _body, env = resolve(cookie_env(token))
+      assert_nil status
+      assert_nil env['clerk']
+
+      status, _headers, _body, env = resolve(handshake_env(token))
+      assert_equal 401, status
+      assert_nil env['clerk']
+    end
+  end
+
+  def test_invalid_utf8_cookie_token_is_rejected_without_raising
+    status, _headers, _body, env = resolve(cookie_env("\xFF\xFE.e30.eA".b))
+    assert_nil status
+    assert_nil env['clerk']
+  end
+
   def test_request_rejects_handshake_token_as_session_token
     token = handshake_token(cat: SESSION, session_token: sign(cat: SESSION))
 
