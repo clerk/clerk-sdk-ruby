@@ -51,6 +51,7 @@ module Clerk
     SESSION_TOKEN_MISSING = 'session-token-missing'
     SESSION_TOKEN_OUTDATED = 'session-token-outdated'
     SESSION_TOKEN_WITHOUT_CLIENT_UAT = 'session-token-but-no-client-uat'
+    TOKEN_TYPE_MISMATCH = 'token-type-mismatch'
     UNEXPECTED_ERROR = 'unexpected-error'
   end
 

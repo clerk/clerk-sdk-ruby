@@ -55,7 +55,7 @@ RSpec.describe Clerk::AuthenticateRequest do
     context 'signed in' do
       context 'valid token' do
         let(:claims) { {'sub' => 'user_123'} }
-        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c' }
+        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImNhdCI6ImNsX0I3ZDRQRDExMUFBQSJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c' }
 
         context 'has claims' do
           it 'should return signed in' do
@@ -84,7 +84,7 @@ RSpec.describe Clerk::AuthenticateRequest do
       end
 
       context 'expired token' do
-        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE1MTYyMjkwMjJ9.dWa-WdWJPb1x16REqjSQVLX9Po8DiJNHGr7NhCW62kk' }
+        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImNhdCI6ImNsX0I3ZDRQRDExMUFBQSJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE1MTYyMjkwMjJ9.dWa-WdWJPb1x16REqjSQVLX9Po8DiJNHGr7NhCW62kk' }
 
         it "should return signed out with `#{Clerk::TokenVerificationErrorReason::TOKEN_EXPIRED}`" do
           expect(instance).to receive(:verify_token).with(auth_context.session_token_in_header).and_raise(JWT::ExpiredSignature)
@@ -93,7 +93,7 @@ RSpec.describe Clerk::AuthenticateRequest do
       end
 
       context 'token not active yet' do
-        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0Ijo1NTE2MjM5MDIyfQ.KA4waP1mBe_P6kS9inaGZTxOLNV64KQOMQSTkpVYRF8' }
+        let(:session_token_in_header) { 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImNhdCI6ImNsX0I3ZDRQRDExMUFBQSJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0Ijo1NTE2MjM5MDIyfQ.KA4waP1mBe_P6kS9inaGZTxOLNV64KQOMQSTkpVYRF8' }
 
         it "should return signed out with `#{Clerk::TokenVerificationErrorReason::TOKEN_NOT_ACTIVE_YET}`" do
           expect(instance).to receive(:verify_token).with(auth_context.session_token_in_header).and_raise(JWT::InvalidIatError)
@@ -207,7 +207,7 @@ RSpec.describe Clerk::AuthenticateRequest do
           dev_browser_in_url?: false,
           dev_browser?: true,
           handshake_token?: false,
-          session_token_in_cookie: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+          session_token_in_cookie: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImNhdCI6ImNsX0I3ZDRQRDExMUFBQSJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
           session_token_in_cookie?: true
         )
       end
@@ -537,7 +537,7 @@ RSpec.describe Clerk::AuthenticateRequest do
       it 'should return signed out' do
         allow(auth_context).to receive(:handshake_token).and_return('')
 
-        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return(false)
+        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil], required_claims: []).and_return(false)
         expect(instance).to receive(:signed_out).and_call_original
 
         status, headers = instance.send(:resolve_handshake, env)
@@ -552,10 +552,10 @@ RSpec.describe Clerk::AuthenticateRequest do
 
       before do
         allow(auth_context).to receive(:handshake_token).and_return('valid_token')
-        allow(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return(false)
+        allow(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil], required_claims: []).and_return(false)
         allow(instance).to receive(:signed_out).and_call_original
 
-        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil]).and_return({
+        expect(instance).to receive(:verify_token).with(auth_context.handshake_token, token_categories: [Clerk::SESSION_TOKEN_CATEGORY, nil], required_claims: []).and_return({
           Clerk::HANDSHAKE_COOKIE_DIRECTIVES_KEY => cookie_directives
         })
 

@@ -54,15 +54,23 @@ class TokenCategoryTest < Minitest::Test
     assert_raises(JWT::DecodeError) { @sdk.verify_token(sign(cat: TEMPLATE), token_categories: [SESSION]) }
   end
 
+  def test_verify_token_requires_sub_and_exp
+    [{sub: nil}, {exp: nil}].each do |missing|
+      token = encode({sub: 'user_test', exp: Time.now.to_i + 3600}.merge(missing).compact, cat: SESSION)
+      assert_raises(JWT::MissingRequiredClaim) { @sdk.verify_token(token) }
+    end
+  end
+
+  def test_verify_token_rejects_handshake_token
+    assert_raises(JWT::MissingRequiredClaim) { @sdk.verify_token(handshake_token(cat: SESSION, session_token: sign(cat: SESSION))) }
+  end
+
   def test_header_token_requires_session_category
     assert_signed_in(resolve(header_env(sign(cat: SESSION))))
 
     [nil, TEMPLATE, M2M, ID_TOKEN].each do |cat|
       env = header_env(sign(cat: cat))
-      status, = resolve(env)
-
-      assert_equal 401, status
-      assert_nil env['clerk']
+      assert_token_type_mismatch(resolve(env))
     end
   end
 
@@ -71,11 +79,31 @@ class TokenCategoryTest < Minitest::Test
 
     [nil, TEMPLATE, M2M, ID_TOKEN].each do |cat|
       env = cookie_env(sign(cat: cat))
-      status, = resolve(env)
-
-      assert_nil status
-      assert_nil env['clerk']
+      assert_token_type_mismatch(resolve(env))
     end
+  end
+
+  def test_malformed_header_token_is_token_invalid
+    env = header_env('not.a.jwt')
+    status, headers, _body, env = resolve(env)
+
+    assert_nil status
+    assert_equal ::Clerk::TokenVerificationErrorReason::TOKEN_INVALID, headers[::Clerk::AUTH_REASON_HEADER]
+    assert_nil env['clerk']
+  end
+
+  def test_request_rejects_handshake_token_as_session_token
+    token = handshake_token(cat: SESSION, session_token: sign(cat: SESSION))
+
+    env = header_env(token)
+    status, = resolve(env)
+    assert_equal 401, status
+    assert_nil env['clerk']
+
+    env = cookie_env(token)
+    status, = resolve(env)
+    assert_nil status
+    assert_nil env['clerk']
   end
 
   def test_handshake_token_may_omit_category
@@ -88,17 +116,21 @@ class TokenCategoryTest < Minitest::Test
 
   def test_handshake_token_rejects_other_categories
     env = handshake_env(handshake_token(cat: TEMPLATE, session_token: sign(cat: SESSION)))
-    status, = resolve(env)
+    status, headers, = resolve(env)
 
     assert_equal 401, status
+    assert_equal ::Clerk::TokenVerificationErrorReason::TOKEN_INVALID, headers[::Clerk::AUTH_REASON_HEADER]
     assert_nil env['clerk']
   end
 
   def test_handshake_session_token_requires_session_category
     [nil, TEMPLATE].each do |cat|
       env = handshake_env(handshake_token(cat: SESSION, session_token: sign(cat: cat)))
-      resolve(env)
+      status, headers, = resolve(env)
 
+      assert_nil status
+      assert_equal ::Clerk::TokenVerificationErrorReason::TOKEN_INVALID, headers[::Clerk::AUTH_REASON_HEADER]
+      refute headers.key?(::Clerk::SET_COOKIE_HEADER)
       assert_nil env['clerk']
     end
   end
@@ -123,14 +155,17 @@ class TokenCategoryTest < Minitest::Test
   private
 
   def sign(cat:, **claims)
+    encode({sub: 'user_test', iat: Time.now.to_i, exp: Time.now.to_i + 3600}.merge(claims), cat: cat)
+  end
+
+  def encode(payload, cat:)
     header = {kid: KID}
     header[:cat] = cat if cat
-    payload = {sub: 'user_test', iat: Time.now.to_i, exp: Time.now.to_i + 3600}.merge(claims)
     JWT.encode(payload, @key, 'RS256', header)
   end
 
   def handshake_token(cat:, session_token:)
-    sign(cat: cat, handshake: ["__session=#{session_token}; Path=/"])
+    encode({handshake: ["__session=#{session_token}; Path=/"]}, cat: cat)
   end
 
   def header_env(token)
@@ -163,7 +198,18 @@ class TokenCategoryTest < Minitest::Test
     request = ::Clerk::AuthenticateRequest.new(context)
     sdk = @sdk
     request.define_singleton_method(:sdk) { sdk }
-    [*request.resolve(env), env]
+    result = request.resolve(env)
+    assert_kind_of Array, result
+    [*result, env]
+  end
+
+  def assert_token_type_mismatch(result)
+    status, headers, _body, env = result
+
+    assert_nil status
+    assert_equal ::Clerk::AuthErrorReason::TOKEN_TYPE_MISMATCH, headers[::Clerk::AUTH_REASON_HEADER]
+    assert_equal ::Clerk::AuthenticateRequest::TOKEN_TYPE_MISMATCH_MESSAGE, headers[::Clerk::AUTH_MESSAGE_HEADER]
+    assert_nil env['clerk']
   end
 
   def assert_signed_in(result)

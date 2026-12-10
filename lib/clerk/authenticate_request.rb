@@ -8,6 +8,10 @@ module Clerk
   # for the current env passed based on a provided Clerk::AuthenticateContext.
   # There is only 1 public method exposed (`resolve`) to be invoked with a env parameter.
   class AuthenticateRequest
+    HANDSHAKE_TOKEN_CATEGORIES = [SESSION_TOKEN_CATEGORY, nil].freeze
+    TOKEN_TYPE_MISMATCH_MESSAGE = 'The token is not a session token. ' \
+                                  'Verify JWT template tokens with Clerk::SDK#verify_token instead.'
+
     attr_reader :auth_context
 
     # Creates a new instance using Clerk::AuthenticateContext object.
@@ -38,6 +42,8 @@ module Clerk
         unless sdk.decode_token(auth_context.session_token_in_header)
           return signed_out(reason: TokenVerificationErrorReason::TOKEN_INVALID)
         end
+
+        return signed_out_token_type_mismatch if session_category_mismatch?(auth_context.session_token_in_header)
 
         claims = verify_token(auth_context.session_token_in_header)
         return signed_in(env, claims, auth_context.session_token_in_header) if claims
@@ -101,6 +107,8 @@ module Clerk
         return handle_handshake_maybe_status(env, reason: AuthErrorReason::CLIENT_UAT_WITHOUT_SESSION_TOKEN)
       end
 
+      return signed_out_token_type_mismatch if session_category_mismatch?(auth_context.session_token_in_cookie)
+
       begin
         claims = verify_token(auth_context.session_token_in_cookie)
         return signed_out unless claims
@@ -128,9 +136,15 @@ module Clerk
       }
       session_token = nil
 
+      handshake_header = unverified_header(auth_context.handshake_token)
+      if handshake_header && !HANDSHAKE_TOKEN_CATEGORIES.include?(handshake_header['cat'])
+        return signed_out(enforce_auth: true, reason: TokenVerificationErrorReason::TOKEN_INVALID)
+      end
+
       # Return signed-out outcome if the handshake verification fails
-      # Handshake tokens may be minted without a category.
-      handshake_payload = verify_token(auth_context.handshake_token, token_categories: [SESSION_TOKEN_CATEGORY, nil])
+      # Handshake tokens may be minted without a category and carry no sub or exp.
+      handshake_payload = verify_token(auth_context.handshake_token, token_categories: HANDSHAKE_TOKEN_CATEGORIES,
+                                                                     required_claims: [])
       unless handshake_payload
         return signed_out(enforce_auth: true, reason: TokenVerificationErrorReason::JWK_FAILED_TO_RESOLVE)
       end
@@ -182,6 +196,10 @@ module Clerk
       ]
     end
 
+    def signed_out_token_type_mismatch
+      signed_out(reason: AuthErrorReason::TOKEN_TYPE_MISMATCH, message: TOKEN_TYPE_MISMATCH_MESSAGE)
+    end
+
     # C outcome
     def signed_in(env, claims, token, **headers)
       env['clerk'] = Proxy.new(session_claims: claims, session_token: token)
@@ -217,6 +235,19 @@ module Clerk
       url.query = ::Rack::Utils.build_query(qs)
     end
 
+    def unverified_header(token)
+      header = JWT.decode(token, nil, false).last
+      header if header.is_a?(Hash)
+    rescue JWT::DecodeError, TypeError
+      nil
+    end
+
+    # Malformed tokens are left for verification to reject.
+    def session_category_mismatch?(token)
+      header = unverified_header(token)
+      !header.nil? && header['cat'] != SESSION_TOKEN_CATEGORY
+    end
+
     def verify_token(token, token_categories: [SESSION_TOKEN_CATEGORY], **opts)
       return false if token.nil? || token.strip.empty?
 
@@ -233,7 +264,9 @@ module Clerk
     # fails for development instance due to invalid exp or iat
     def verify_token_with_retry(env, token, headers: {})
       claims = verify_token(token)
-      signed_in(env, claims, token, **headers) if claims
+      return signed_in(env, claims, token, **headers) if claims
+
+      signed_out(reason: TokenVerificationErrorReason::TOKEN_INVALID, headers: headers.except(SET_COOKIE_HEADER))
     rescue JWT::ExpiredSignature, JWT::InvalidIatError => e
       if auth_context.development_instance?
         # TODO: log possible Clock skew detected

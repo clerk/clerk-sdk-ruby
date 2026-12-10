@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'clerk/constants'
 require 'clerk/jwks_cache'
 require 'clerk/openapiclient'
 # require 'clerk/version'
@@ -23,6 +24,7 @@ module Clerk
     DEFAULT_ALGORITHMS = %w[RS256 ES256].freeze
 
     DEFAULT_TOKEN_CATEGORIES = [SESSION_TOKEN_CATEGORY, JWT_TEMPLATE_CATEGORY].freeze
+    DEFAULT_REQUIRED_CLAIMS = %w[sub exp].freeze
 
     # One JWKS cache per Clerk instance. A single process-wide cache would let a
     # token minted by one instance verify against another, since the keys it
@@ -93,12 +95,13 @@ module Clerk
     #
     # `token_categories` lists the accepted values of the token's `cat` header.
     def verify_token(token, force_refresh_jwks: false, algorithms: DEFAULT_ALGORITHMS, timeout: 5,
-                     token_categories: DEFAULT_TOKEN_CATEGORIES)
+                     token_categories: DEFAULT_TOKEN_CATEGORIES, required_claims: DEFAULT_REQUIRED_CLAIMS)
       # The jwt gem matches algorithm names ignoring case, so callers may pass 'rs256'.
       algorithms = Array(algorithms).map { |alg| alg.to_s.upcase } & SUPPORTED_ALGORITHMS
 
       begin
-        claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout) do |header|
+        claims = JWT.decode(token, nil, true, algorithms: algorithms, exp_leeway: timeout,
+                                              required_claims: required_claims) do |header|
           raise JWT::DecodeError, 'Invalid token category' unless Array(token_categories).include?(header['cat'])
 
           verification_key(header, force_refresh: force_refresh_jwks)
