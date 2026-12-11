@@ -11,6 +11,9 @@ module Clerk
   HANDSHAKE_COOKIE = '__clerk_handshake'
   HANDSHAKE_COOKIE_DIRECTIVES_KEY = 'handshake'
 
+  SESSION_TOKEN_CATEGORY = 'cl_B7d4PD111AAA'
+  JWT_TEMPLATE_CATEGORY = 'cl_B7d4PD222AAA'
+
   # auth debug response headers
   AUTH_STATUS_HEADER = 'x-clerk-auth-status'
   AUTH_REASON_HEADER = 'x-clerk-auth-reason'
@@ -48,6 +51,7 @@ module Clerk
     SESSION_TOKEN_MISSING = 'session-token-missing'
     SESSION_TOKEN_OUTDATED = 'session-token-outdated'
     SESSION_TOKEN_WITHOUT_CLIENT_UAT = 'session-token-but-no-client-uat'
+    TOKEN_TYPE_MISMATCH = 'token-type-mismatch'
     UNEXPECTED_ERROR = 'unexpected-error'
   end
 

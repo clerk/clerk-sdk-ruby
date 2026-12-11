@@ -71,7 +71,7 @@ class JwksCacheScopingTest < Minitest::Test
     )
     token = JWT.encode(
       {sub: "user_#{name}", exp: Time.now.to_i + 3600},
-      key, 'RS256', {kid: kid}
+      key, 'RS256', {kid: kid, cat: ::Clerk::SESSION_TOKEN_CATEGORY}
     )
 
     Tenant.new(sdk, token, fetches)
