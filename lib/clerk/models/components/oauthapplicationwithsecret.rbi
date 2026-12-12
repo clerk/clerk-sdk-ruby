@@ -20,6 +20,8 @@ class Clerk::Models::Components::OAuthApplicationWithSecret
   def client_id=(str_); end
   def dynamically_registered(); end
   def dynamically_registered=(str_); end
+  def client_id_metadata_document(); end
+  def client_id_metadata_document=(str_); end
   def consent_screen_enabled(); end
   def consent_screen_enabled=(str_); end
   def pkce_required(); end
@@ -54,6 +56,8 @@ class Clerk::Models::Components::OAuthApplicationWithSecret
   def client_uri=(str_); end
   def client_image_url(); end
   def client_image_url=(str_); end
+  def client_id_metadata_document_details(); end
+  def client_id_metadata_document_details=(str_); end
   def audience_uri(); end
   def audience_uri=(str_); end
   def client_secret(); end

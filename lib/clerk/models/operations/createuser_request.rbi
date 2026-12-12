@@ -68,6 +68,8 @@ class Clerk::Models::Operations::CreateUserRequest
   def created_at=(str_); end
   def bypass_client_trust(); end
   def bypass_client_trust=(str_); end
+  def app_review_account(); end
+  def app_review_account=(str_); end
   def banned(); end
   def banned=(str_); end
   def locked(); end
