@@ -122,6 +122,8 @@ module Clerk
         field :created_at, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('created_at') } }
         # When set to `true`, the user will bypass Device Trust checks during sign-in.
         field :bypass_client_trust, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('bypass_client_trust') } }
+        # When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
+        field :app_review_account, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('app_review_account') } }
         # When set to `true`, the user is created already banned and cannot sign in.
         # Requires the same plan support as the ban user endpoint.
         field :banned, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('banned') } }
@@ -130,7 +132,7 @@ module Clerk
         field :locked, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('locked') } }
 
         
-        def initialize(email_address: nil, email_address_identification_status: nil, phone_number: nil, phone_number_identification_status: nil, web3_wallet: nil, password_hasher: nil, backup_codes: nil, public_metadata: nil, private_metadata: nil, unsafe_metadata: nil, external_id: nil, first_name: nil, last_name: nil, locale: nil, timezone: nil, username: nil, password: nil, password_digest: nil, skip_password_checks: nil, skip_password_requirement: nil, skip_restriction_checks: nil, totp_secret: nil, delete_self_enabled: nil, legal_accepted_at: nil, skip_legal_checks: nil, skip_user_requirement: nil, create_organization_enabled: nil, create_organizations_limit: nil, created_at: nil, bypass_client_trust: nil, banned: nil, locked: nil)
+        def initialize(email_address: nil, email_address_identification_status: nil, phone_number: nil, phone_number_identification_status: nil, web3_wallet: nil, password_hasher: nil, backup_codes: nil, public_metadata: nil, private_metadata: nil, unsafe_metadata: nil, external_id: nil, first_name: nil, last_name: nil, locale: nil, timezone: nil, username: nil, password: nil, password_digest: nil, skip_password_checks: nil, skip_password_requirement: nil, skip_restriction_checks: nil, totp_secret: nil, delete_self_enabled: nil, legal_accepted_at: nil, skip_legal_checks: nil, skip_user_requirement: nil, create_organization_enabled: nil, create_organizations_limit: nil, created_at: nil, bypass_client_trust: nil, app_review_account: nil, banned: nil, locked: nil)
           @email_address = email_address
           @email_address_identification_status = email_address_identification_status
           @phone_number = phone_number
@@ -161,6 +163,7 @@ module Clerk
           @create_organizations_limit = create_organizations_limit
           @created_at = created_at
           @bypass_client_trust = bypass_client_trust
+          @app_review_account = app_review_account
           @banned = banned
           @locked = locked
         end
@@ -198,6 +201,7 @@ module Clerk
           return false unless @create_organizations_limit == other.create_organizations_limit
           return false unless @created_at == other.created_at
           return false unless @bypass_client_trust == other.bypass_client_trust
+          return false unless @app_review_account == other.app_review_account
           return false unless @banned == other.banned
           return false unless @locked == other.locked
           true

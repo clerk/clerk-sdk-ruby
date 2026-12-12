@@ -27,10 +27,12 @@ module Clerk
 
         field :x, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('x') } }
 
+        field :y, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('y') } }
+
         field :crv, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('crv') } }
 
         
-        def initialize(use: nil, kty: nil, kid: nil, alg: nil, n: nil, e: nil, x: nil, crv: nil)
+        def initialize(use: nil, kty: nil, kid: nil, alg: nil, n: nil, e: nil, x: nil, y: nil, crv: nil)
           @use = use
           @kty = kty
           @kid = kid
@@ -38,6 +40,7 @@ module Clerk
           @n = n
           @e = e
           @x = x
+          @y = y
           @crv = crv
         end
 
@@ -51,6 +54,7 @@ module Clerk
           return false unless @n == other.n
           return false unless @e == other.e
           return false unless @x == other.x
+          return false unless @y == other.y
           return false unless @crv == other.crv
           true
         end

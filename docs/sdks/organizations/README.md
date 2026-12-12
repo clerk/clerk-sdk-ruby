@@ -255,7 +255,7 @@ end
 
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
-| Models::Errors::ClerkErrors | 404                         | application/json            |
+| Models::Errors::ClerkErrors | 404, 409                    | application/json            |
 | Errors::APIError            | 4XX, 5XX                    | \*/\*                       |
 
 ## merge_metadata
