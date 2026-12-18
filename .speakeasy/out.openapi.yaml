@@ -356,6 +356,31 @@ paths:
           $ref: '#/components/responses/AuthenticationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+  /clients/{client_id}/revoke:
+    post:
+      operationId: RevokeClient
+      x-speakeasy-group: clients
+      x-speakeasy-name-override: revoke
+      tags:
+        - Clients
+      summary: Revoke a client
+      description: |-
+        Permanently revokes a client in a development or production instance, including its active and pending sessions and its linked development browser tokens. Other clients are unaffected. Repeating the request is safe.
+        Returns the client with a non-null revoked_at timestamp and no current sessions. Revoked development browser tokens receive dev_browser_unauthenticated on authenticated Frontend API routes. Previously issued session JWTs remain valid until their expiration.
+        To sign in again, the browser must initialize a new client. Unlike Frontend API DELETE /client, this operation requires a backend credential and the target client ID, not the affected browser's cookies.
+      parameters:
+        - name: client_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Client-2'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
   /email_addresses:
     post:
       operationId: CreateEmailAddress
@@ -1329,15 +1354,20 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                reset_client_trust:
+                reset_device_trust:
                   type: boolean
                   default: false
                   description: |-
-                    When set to `true`, also clears Device Trust for the session's user and client, including when the session is already revoked.
-                    Trust belongs to the user and client rather than the session, so this applies to the whole device, including any other session the user has on that client. Other users on the same client are unaffected.
-                    For a session a native application received through hosted auth, this also clears the browser client the user signed in on.
-                    The next sign-in by this user on the client counts as a new device: it can require a Device Trust challenge and sends the new device email.
+                    When set to `true`, also forgets the user's device that the session was signed in on, including when the session is already revoked.
+                    Device Trust belongs to the user and device rather than the session, so this also covers any other session the user has on that device. Other users on the same device are unaffected.
+                    For a session that a native application received through hosted auth, this also forgets the browser the user signed in on.
+                    The user's next sign-in on a forgotten device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.
                     A value that is not a boolean returns a 422 and does not revoke the session.
+                reset_client_trust:
+                  type: boolean
+                  default: false
+                  deprecated: true
+                  description: Use `reset_device_trust` instead. The device is forgotten when either parameter is `true`.
       responses:
         '200':
           $ref: '#/components/responses/Session'
@@ -1988,6 +2018,43 @@ paths:
             Accepts up to 100 provider user IDs.
             Any provider user IDs not found are ignored.
           required: false
+        - name: metadata
+          in: query
+          required: false
+          schema:
+            type: array
+            maxItems: 10
+            items:
+              type: string
+          description: |-
+            Returns users matching every one of the given metadata filters. Repeat it once per filter; each value
+            is a JSON object with these fields:
+
+            - `scope` (required): `public`, `private` or `unsafe`, the metadata to match against.
+            - `key` (required): a dot-separated path into the metadata, e.g. `settings.theme`. Escape a
+              literal dot in a key as `\.`.
+            - `match` (required): `exists` matches users holding the key, whether it holds a value or nested
+              keys. `equals` matches the whole value, case-insensitively.
+            - `value`: required for `equals`; not allowed for `exists`.
+            - `negate`: `true` inverts the filter. With `exists` it returns the users who do not hold the
+              key. With `equals` it returns the users who hold the key with a different value.
+
+            Other fields are rejected.
+
+            With `metadata`, `offset` plus `limit` cannot exceed 1000, and `starting_after` is not accepted.
+            `GET /v1/users/count` does not accept `metadata`.
+
+            Results are eventually consistent. A user created, updated or deleted a short time ago may not
+            yet be reflected in which users are returned or in their order. To read a user right after
+            writing it, fetch it by ID.
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, each user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
         - $ref: '#/components/parameters/LimitParameter'
         - $ref: '#/components/parameters/OffsetParameter'
         - name: starting_after
@@ -2004,6 +2071,66 @@ paths:
           required: false
           schema:
             type: string
+        - name: pagination
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - offset
+              - cursor
+          description: |-
+            `cursor` pages by cursor, with any `order_by` and any filter, including `metadata`. The response is
+            then an object in place of the array of users: `data` holds the users, and `cursor` is
+            `{"starting_after": <string or null>, "ending_before": <string or null>, "has_next_page": <boolean>}`.
+            Pass its `starting_after` back as `starting_after` for the next page, or its `ending_before` back
+            as `ending_before` for the previous one, keeping every other parameter identical. Stop when
+            `has_next_page` is `false`; `ending_before` is null on the first page. In this mode
+            `starting_after` is that cursor, not a user ID; a cursor from a different `order_by` is rejected
+            with a 422, as is a non-zero `offset`.
+
+            Results in this mode are eventually consistent. A user created, updated or deleted a short time
+            ago may not yet be reflected in which users are returned, in their order, or in any count. To
+            read a user right after writing it, fetch it by ID.
+
+            Without this parameter the list pages by offset, and `starting_after` takes a user ID.
+            `offset` pages the same way, except that it does not accept `starting_after`.
+        - name: ending_before
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |-
+            With `pagination=cursor`, the `cursor.ending_before` of a previous response. Returns the page
+            before it, in the same order. Cannot be combined with `starting_after`, and a cursor from a
+            different `order_by` is rejected with a 422. A previous page can hold fewer than `limit` users
+            even when more precede it.
+        - name: remaining_count
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - '100'
+              - '1000'
+              - '10000'
+              - exact
+          description: |-
+            With `pagination=cursor`, also counts the users from the start of this page onward, this page
+            included. On the first page that is every user the request matches.
+
+            A number counts up to that many. The response's `cursor` then carries one of two
+            fields: `remaining_count_exact` when there are fewer users than the number given, and otherwise
+            `remaining_count_at_least`, set to that number. Larger numbers make the request slower.
+
+            `exact` counts them all, with no ceiling, and the `cursor` carries `remaining_count_exact`. The
+            count takes longer the more users match, and a request whose count does not finish in time is
+            rejected with a 422 `users_exact_count_timed_out`; retry it with a number, or without this
+            parameter.
+
+            The count is computed separately from the page and is subject to the same delay. Treat it as a
+            close estimate: it can differ slightly from the number of users that paging through the results
+            returns.
         - name: order_by
           in: query
           description: |-
@@ -2020,13 +2147,17 @@ paths:
           required: false
       responses:
         '200':
-          $ref: '#/components/responses/User.List'
+          $ref: '#/components/responses/User.ListOrCursorPage'
         '400':
           $ref: '#/components/responses/ClerkErrors'
         '401':
           $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/FeatureNotEnabled'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ClerkErrors'
     post:
       operationId: CreateUser
       x-speakeasy-group: users
@@ -2238,6 +2369,10 @@ paths:
                 bypass_client_trust:
                   type: boolean
                   description: When set to `true`, the user will bypass Device Trust checks during sign-in.
+                  nullable: true
+                app_review_account:
+                  type: boolean
+                  description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
                   nullable: true
                 banned:
                   type: boolean
@@ -2499,6 +2634,14 @@ paths:
           required: true
           schema:
             type: string
+        - name: include_directory_data
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: |-
+            When `true`, the user includes `directories`, their Directory Sync links and the groups they
+            belong to in each directory.
       responses:
         '200':
           $ref: '#/components/responses/User'
@@ -2508,6 +2651,8 @@ paths:
           $ref: '#/components/responses/AuthenticationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
     patch:
       operationId: UpdateUser
       x-speakeasy-group: users
@@ -2619,6 +2764,18 @@ paths:
                   type: boolean
                   description: Set to `true` to sign out the user from all their active sessions once their password is updated. This parameter can only be used when providing a `password`.
                   nullable: true
+                reset_device_trust:
+                  type: boolean
+                  description: |-
+                    When set to `true`, also forgets all of the user's devices.
+                    The user's next sign-in on any device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.
+                    This parameter can only be used when providing a `password` or `password_digest` and setting `sign_out_of_other_sessions` to `true`. Otherwise, a 422 is returned and the user is not updated.
+                  nullable: true
+                reset_client_trust:
+                  type: boolean
+                  deprecated: true
+                  description: Use `reset_device_trust` instead. The devices are forgotten when either parameter is `true`.
+                  nullable: true
                 totp_secret:
                   type: string
                   description: In case TOTP is configured on the instance, you can provide the secret to enable it on the specific user without the need to reset it.
@@ -2655,6 +2812,10 @@ paths:
                 bypass_client_trust:
                   type: boolean
                   description: When set to `true`, the user will bypass Device Trust checks during sign-in.
+                  nullable: true
+                app_review_account:
+                  type: boolean
+                  description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
                   nullable: true
       responses:
         '200':
@@ -3422,6 +3583,8 @@ paths:
           description: The user does not exist.
         '422':
           description: The provided password was incorrect.
+        '429':
+          description: Another password check for the user is in progress. Nothing was counted and the check can be retried.
         '500':
           $ref: '#/components/responses/ClerkErrors'
   /users/{user_id}/verify_totp:
@@ -3489,6 +3652,8 @@ paths:
           description: The user does not exist.
         '422':
           description: The provided TOTP or backup code was incorrect.
+        '429':
+          description: Another code check for the user is in progress. Nothing was counted and the check can be retried.
         '500':
           $ref: '#/components/responses/ClerkErrors'
   /users/{user_id}/mfa:
@@ -3804,7 +3969,10 @@ paths:
       x-speakeasy-group: users
       x-speakeasy-name-override: setPasswordCompromised
       summary: Set a user's password as compromised
-      description: Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+      description: |-
+        Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+        When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.
+        Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
       tags:
         - Users
       parameters:
@@ -4448,6 +4616,9 @@ paths:
                     sub:
                       type: string
                       description: The ID of the actor.
+                    type:
+                      type: string
+                      description: Optional actor type. The value `agent` is reserved for agent task sessions and is rejected.
                   required:
                     - sub
                   example:
@@ -4914,6 +5085,19 @@ paths:
                   type: boolean
                   nullable: true
                   description: Whether all new OAuth authorization-code requests must use PKCE with the S256 challenge method.
+                refresh_token_rotation_grace_period:
+                  type: integer
+                  minimum: 0
+                  maximum: 60
+                  description: Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use. Omit this field to leave the setting unchanged.
+                revoke_oauth_grants_on_session_end:
+                  type: boolean
+                  nullable: true
+                  description: Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+                revoke_oauth_grants_on_password_change:
+                  type: boolean
+                  nullable: true
+                  description: Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
                 client_id_metadata_documents_advertised:
                   type: boolean
                   nullable: true
@@ -5921,6 +6105,8 @@ paths:
           $ref: '#/components/responses/DeletedObject'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/ClerkErrors'
   /organizations/{organization_id}/metadata:
     patch:
       operationId: MergeOrganizationMetadata
@@ -7365,6 +7551,8 @@ paths:
           $ref: '#/components/responses/ClerkErrors'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /organizations/{organization_id}/domains/{domain_id}/verify_ownership:
     post:
       operationId: VerifyOrganizationDomainOwnership
@@ -7800,9 +7988,20 @@ paths:
             Returns OAuth applications with names that match the given query, via case-insensitive partial match.
             Also returns the OAuth application whose `client_id` is exactly the given query, which is useful for
             resolving a `client_id` to the OAuth application `id` required by the read, update and delete endpoints.
+            To look up a client by its Client ID Metadata Document URL, also set `client_id_metadata_document=true`.
           required: false
           schema:
             type: string
+        - name: client_id_metadata_document
+          in: query
+          description: |-
+            Set to `true` to list only the clients identified by a Client ID Metadata Document (CIMD), both
+            pre-registered and implicitly provisioned. When omitted or `false`, only regular OAuth applications are
+            returned.
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           $ref: '#/components/responses/OAuthApplications'
@@ -7821,6 +8020,16 @@ paths:
         Creates a new OAuth application with the given name and callback URL for an instance.
         The callback URL must be a valid URL.
         All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...
+
+        To pre-register a client identified by a Client ID Metadata Document (CIMD), set
+        `client_id_metadata_document_url` instead. This requires the new OAuth provider. Only `name` and `scopes` may
+        change it: the metadata document defines the redirect URIs, and Clerk makes the client public with the consent
+        screen and PKCE, without device authorization or token exchange. A request that asks for anything else, such as
+        redirect URIs or `consent_screen_enabled: false`, is rejected. When the instance
+        already has an implicitly provisioned client for the URL, that client becomes pre-registered and keeps its
+        stored metadata, and its existing scopes unless `scopes` is non-empty. For a new client, the metadata document is fetched before the response is returned. If the
+        fetch fails, the client is still registered and `client_id_metadata_document_details.metadata_status` is
+        `error`. CIMD clients are public and never have a client secret.
       tags:
         - OAuth Applications
       requestBody:
@@ -7833,7 +8042,17 @@ paths:
                   type: string
                   description: |-
                     The name of the new OAuth application.
+                    Required, unless `client_id_metadata_document_url` is set: the name then defaults to the metadata
+                    document's `client_name`, or to the URL's host.
                     Max length: 256
+                client_id_metadata_document_url:
+                  type: string
+                  description: |-
+                    The HTTPS URL of a Client ID Metadata Document (CIMD), at most 512 bytes, with a path and without
+                    credentials or a fragment. Pre-registers the client the document describes, using the URL as its
+                    `client_id`. Only `name` and `scopes` change the client. Other fields are rejected when they ask
+                    for something a CIMD client can't have, such as redirect URIs or `consent_screen_enabled: false`.
+                  example: https://mcp-client.example.com/oauth/client-metadata.json
                 redirect_uris:
                   type: array
                   items:
@@ -7882,8 +8101,6 @@ paths:
                   type: boolean
                   description: If true, this client is public and you can use the Proof Key of Code Exchange (PKCE) flow.
                   nullable: true
-              required:
-                - name
       responses:
         '200':
           $ref: '#/components/responses/OAuthApplicationWithSecret'
@@ -7921,7 +8138,13 @@ paths:
       x-speakeasy-group: oauthApplications
       x-speakeasy-name-override: update
       summary: Update an OAuth application
-      description: Updates an existing OAuth application
+      description: |-
+        Updates an existing OAuth application.
+
+        For a client identified by a Client ID Metadata Document (`client_id_metadata_document` is true), only
+        `name` and `scopes` can be updated. Its metadata document and Clerk define the other values, and a request
+        that would change one of them is rejected. An empty `scopes`
+        value resets the client to the instance's default scopes.
       tags:
         - OAuth Applications
       parameters:
@@ -7960,7 +8183,7 @@ paths:
                 scopes:
                   type: string
                   maxLength: 1024
-                  description: Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. Required built-in scopes, such as `offline_access`, must be included in the replacement set, otherwise the request is rejected. Omit this field to leave all scope assignments unchanged.
+                  description: Replace the application's complete built-in and custom scope ceiling. Provide scope keys as a space-delimited string. Custom keys must exist in the instance OAuth scope catalog. For applications on the new OAuth provider, Clerk adds required built-in scopes, such as `offline_access`, when they are missing. Omit this field to leave all scope assignments unchanged.
                   example: profile email offline_access public_metadata private_metadata
                   nullable: true
                 consent_screen_enabled:
@@ -8008,6 +8231,10 @@ paths:
       description: |-
         Deletes the given OAuth application.
         This is not reversible.
+
+        Deleting a client identified by a Client ID Metadata Document removes it from the instance's pre-registered
+        clients and revokes its tokens. Unless the instance only allows pre-registered clients, the client's next
+        OAuth flow provisions it again as an implicitly allowed client.
       tags:
         - OAuth Applications
       parameters:
@@ -8035,6 +8262,8 @@ paths:
         This endpoint uses the `multipart/form-data` request content type and accepts a file of image type.
         The file size cannot exceed 10MB.
         Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
+        Clients identified by a Client ID Metadata Document don't support custom logos. Their `client_image_url` is
+        the logo Clerk imports from the metadata document's `logo_uri`.
       tags:
         - OAuth Applications
       parameters:
@@ -8069,6 +8298,8 @@ paths:
           $ref: '#/components/responses/ResourceNotFound'
         '413':
           $ref: '#/components/responses/ClerkErrors'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /oauth_applications/{oauth_application_id}/rotate_secret:
     post:
       operationId: RotateOAuthApplicationSecret
@@ -8078,6 +8309,7 @@ paths:
       description: |-
         Rotates the OAuth application's client secret.
         When the client secret is rotated, make sure to update it in authorized OAuth clients.
+        Clients identified by a Client ID Metadata Document are public and have no client secret to rotate.
       tags:
         - OAuth Applications
       parameters:
@@ -8094,6 +8326,8 @@ paths:
           $ref: '#/components/responses/AuthorizationInvalid'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /oauth_applications/{oauth_application_id}/revoke_token:
     post:
       operationId: RevokeOAuthApplicationToken
@@ -9258,6 +9492,24 @@ paths:
                     The maximum duration that the session which will be created by the generated agent task should last.
                     By default, the duration of a session created via an agent task lasts 30 minutes.
                   default: 1800
+                session_restricted:
+                  type: boolean
+                  description: |-
+                    When true, the session created by the agent task can refresh only its own session token and read.
+                    Clerk's Frontend API refuses every other write from a browser client that holds the session,
+                    including touch, sign-out through the API (the browser's cookie sign-out GET stays allowed), profile and organization writes, sign-in and sign-up, and OAuth approval.
+                    It also refuses changing the session's workspace (its active organization).
+                    Expect an app that relies on those calls, such as the clerk-js touch and sign-out, to receive 403 errors.
+                    The session token's `agt` claim then carries `rst: true`; it omits `rst` for an unrestricted session.
+                  default: false
+                session_organization_id:
+                  type: string
+                  description: |-
+                    The organization the agent task session starts in. The user must be a member of it.
+                    If omitted, the user's last active organization is used, or the personal workspace
+                    when the user has none. When session_restricted is true, the session cannot use another
+                    workspace and ends when this one is no longer available, and creation fails when
+                    the result is the personal workspace but the user must choose an organization.
               required:
                 - on_behalf_of
                 - permissions
@@ -10614,13 +10866,19 @@ paths:
             type: string
         - name: subject
           in: query
-          description: Filter logs by subject.
+          description: |-
+            Filter logs by subject: the ID of the resource the event is about,
+            such as a user, an organization, or the instance when nothing more
+            specific applies.
           required: false
           schema:
             type: string
         - name: actor
           in: query
-          description: Filter logs by actor
+          description: |-
+            Filter logs by actor: the ID of whoever triggered the event, such as
+            a user, a Clerk Dashboard user, an instance key, or an API key. In
+            an impersonated session, the actor is the impersonated user.
           required: false
           schema:
             type: string
@@ -10767,9 +11025,8 @@ paths:
             `ip_address`, and `payload_filter` entries
             are combined: `all` (default) requires every supplied filter to
             match; `any` returns events that match at least one of the
-            supplied filters. `event_time_after`, `event_time_before`, and
-            `end_user_facing_only` are always ANDed with the (possibly OR-ed)
-            string filter group.
+            supplied filters. `event_time_after` and `event_time_before` are
+            always ANDed with the (possibly OR-ed) string filter group.
           required: false
           schema:
             type: string
@@ -10814,9 +11071,8 @@ paths:
             example: 1705319400000
         - name: end_user_facing_only
           in: query
-          description: |-
-            When set to true, only returns events that are marked as end-user facing.
-            When set to false or omitted, returns all events.
+          deprecated: true
+          description: Deprecated. This parameter has no effect.
           required: false
           schema:
             type: boolean
@@ -10867,9 +11123,9 @@ paths:
           description: |-
             Not allowed with `view=flat`. Group statuses to keep, e.g. `failed`,
             repeated for several (`status=failed&status=completed`). Keeps only
-            groups that concluded that way and drops the logs outside any
-            group. A status is a conclusion (`completed`, `failed`), so groups
-            that haven't concluded never match.
+            groups with one of those statuses and drops the logs outside any
+            group. A status is `completed`, `failed` or `abandoned`. A group
+            that is still going has no status and never matches.
           required: false
           style: form
           explode: true
@@ -10915,8 +11171,6 @@ paths:
         intersection across every matching event type, and `matched_event_types`
         lists what the intersection was computed over; per-type metadata
         (description, severity, docs_group) is present only for concrete types.
-
-        The response is the same for every instance.
       parameters:
         - name: type
           in: query
@@ -10925,7 +11179,7 @@ paths:
             The event type to describe: concrete (`sign_in.completed`),
             trailing-`*` wildcard (`sign_in.*`), or bare family name
             (`sign_in`). Unknown types return a 422. A bare `*` is not
-            accepted.
+            accepted; to list every event type, use `GET /logs/types`.
           schema:
             type: string
             example: sign_in.*
@@ -10938,6 +11192,32 @@ paths:
           $ref: '#/components/responses/AuthorizationInvalid'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /logs/types:
+    get:
+      operationId: ListLogTypes
+      x-speakeasy-group: logs
+      x-speakeasy-name-override: listTypes
+      tags:
+        - Logs
+      summary: List all log event types
+      description: |-
+        Returns every event type the instance can see in its logs, each with
+        its payload schema, sorted by `event_type`. Each entry is the same as
+        the response of `GET /logs/schemas` for that type.
+
+        Use it to discover the values that the `type` parameter of the list
+        endpoint accepts, and the payload fields each one carries. The list is
+        not paginated. Event types whose logs are enabled per instance (such as
+        `sms.*` and `email.*`) are listed only once enabled.
+      responses:
+        '200':
+          $ref: '#/components/responses/Log.TypeList'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/AuthorizationInvalid'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /logs/groups/{group_id}/events:
@@ -10964,8 +11244,10 @@ paths:
           in: query
           description: |-
             When the group started (Unix timestamp in milliseconds), the
-            `started_at` of the group item. It bounds the time range searched.
-          required: true
+            `started_at` of the group item. Optional: when omitted, it is
+            looked up from `group_id`, and a group that can't be found or is
+            past the retention window returns a 404.
+          required: false
           schema:
             type: integer
             format: int64
@@ -10994,6 +11276,8 @@ paths:
           $ref: '#/components/responses/AuthenticationInvalid'
         '403':
           $ref: '#/components/responses/AuthorizationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
         '429':
@@ -11657,6 +11941,56 @@ paths:
           $ref: '#/components/responses/ResourceNotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+  /directories/{directory_id}/groups:
+    get:
+      operationId: ListDirectoryGroups
+      x-speakeasy-group: directories
+      x-speakeasy-name-override: listGroups
+      tags:
+        - Directories
+      summary: List directory groups
+      description: |-
+        Returns the groups available in a directory, as reported by the identity provider,
+        using cursor-based pagination.
+      parameters:
+        - name: directory_id
+          in: path
+          description: The ID of the directory.
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: |-
+            Applies a limit to the number of results returned.
+            Can be used for paginating the results together with `starting_after` or `ending_before`.
+          required: false
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 500
+        - name: starting_after
+          in: query
+          description: A cursor for pagination. Provide the `starting_after` cursor from a previous response to fetch the next page.
+          required: false
+          schema:
+            type: string
+        - name: ending_before
+          in: query
+          description: A cursor for pagination. Provide the `ending_before` cursor from a previous response to fetch the previous page.
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/DirectoryGroup.List'
+        '401':
+          $ref: '#/components/responses/AuthenticationInvalid'
+        '403':
+          $ref: '#/components/responses/AuthorizationInvalid'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
   /directories/{directory_id}/groups/{group_id}:
     get:
       operationId: GetDirectoryGroup
@@ -12401,6 +12735,7 @@ paths:
                   nullable: true
                   minimum: 0
                   exclusiveMinimum: true
+                  maximum: 2147483647
               required:
                 - name
                 - subject
@@ -12959,6 +13294,7 @@ paths:
                   nullable: true
                   minimum: 0
                   exclusiveMinimum: true
+                  maximum: 2147483647
               additionalProperties: false
       responses:
         '200':
@@ -13638,6 +13974,7 @@ paths:
                   nullable: true
                   minimum: 0
                   exclusiveMinimum: true
+                  maximum: 2147483647
                 claims:
                   nullable: true
                 min_remaining_ttl_seconds:
@@ -14406,6 +14743,23 @@ paths:
                           act:
                             iss: https://clerk.example.com
                             sub: client_3yiGkFJ6Y3rXSwuW24CaTk9I7El
+                      org_id:
+                        type: string
+                        description: The default organization of the grant. Omitted when the grant has none.
+                      granted_orgs:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              minLength: 1
+                            name:
+                              type: string
+                          required:
+                            - id
+                            - name
+                        description: The organizations the user granted in one consent, default first. Present only when two or more were granted.
                       revoked:
                         type: boolean
                         example: false
@@ -14536,6 +14890,8 @@ components:
                 type: string
               x:
                 type: string
+              'y':
+                type: string
               crv:
                 type: string
     SessionActivityResponse:
@@ -14658,6 +15014,11 @@ components:
           type: string
           description: |
             String representing the identifier of the session.
+        revoked_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix timestamp in milliseconds when this client was revoked.
         session_ids:
           type: array
           items:
@@ -14731,6 +15092,137 @@ components:
           additionalProperties: true
       required:
         - errors
+    Session-2:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          description: |
+            String representing the object's type. Objects of the same type share the same value.
+          enum:
+            - session
+        id:
+          type: string
+        user_id:
+          type: string
+        client_id:
+          type: string
+        actor:
+          type: object
+          nullable: true
+        status:
+          type: string
+          enum:
+            - active
+            - revoked
+            - ended
+            - expired
+            - removed
+            - abandoned
+            - replaced
+        last_active_organization_id:
+          type: string
+          nullable: true
+        last_active_at:
+          type: integer
+        latest_activity:
+          $ref: '#/components/schemas/SessionActivityResponse'
+        expire_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp in milliseconds of expiration.
+        abandon_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp in milliseconds of abandonment.
+        updated_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp of last update.
+        created_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp of creation.
+      required:
+        - object
+        - id
+        - user_id
+        - client_id
+        - status
+        - last_active_at
+        - expire_at
+        - abandon_at
+        - updated_at
+        - created_at
+    Client-2:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          description: |
+            String representing the object's type. Objects of the same type share the same value.
+          enum:
+            - client
+        id:
+          type: string
+          description: |
+            String representing the identifier of the session.
+        revoked_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: Unix timestamp in milliseconds when this client was revoked.
+        session_ids:
+          type: array
+          items:
+            type: string
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session-2'
+        sign_in_id:
+          type: string
+          nullable: true
+        sign_up_id:
+          type: string
+          nullable: true
+        last_active_session_id:
+          nullable: true
+          type: string
+          description: |
+            Last active session_id.
+        last_authentication_strategy:
+          nullable: true
+          type: string
+          description: |
+            The authentication strategy that was last used to authenticate the user on this client.
+        updated_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp of last update.
+        created_at:
+          type: integer
+          format: int64
+          description: |
+            Unix timestamp of creation.
+      required:
+        - object
+        - id
+        - session_ids
+        - sessions
+        - sign_in_id
+        - sign_up_id
+        - last_active_session_id
+        - last_authentication_strategy
+        - updated_at
+        - created_at
     verification_otp:
       x-speakeasy-name-override: OTP
       type: object
@@ -15605,7 +16097,7 @@ components:
           type: integer
           format: int64
           description: |
-            Unix timestamp of creation
+            Unix timestamp of last update.
         verification:
           type: object
           nullable: true
@@ -16263,6 +16755,10 @@ components:
           type: boolean
           description: When set to `true`, the user will bypass Device Trust checks during sign-in.
           default: false
+        app_review_account:
+          type: boolean
+          description: When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. It is the account you give App Store and Google Play reviewers.
+          default: false
         directories:
           type: array
           description: |
@@ -16316,6 +16812,42 @@ components:
         - mfa_enabled_at
         - mfa_disabled_at
         - legal_accepted_at
+    UserCursorPage:
+      type: object
+      description: A page of users from `GET /v1/users` with `pagination=cursor`.
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        cursor:
+          type: object
+          description: Cursor information for pagination.
+          properties:
+            starting_after:
+              type: string
+              nullable: true
+              description: Cursor to fetch the next page of results. Pass it back as `starting_after` on the next request. Null on the last page.
+            ending_before:
+              type: string
+              nullable: true
+              description: Cursor to fetch the previous page of results. Pass it back as `ending_before` on the next request. Null on the first page.
+            has_next_page:
+              type: boolean
+              description: Whether more results can be fetched using the `starting_after` cursor.
+            remaining_count_exact:
+              type: integer
+              description: The number of users from the start of this page onward, this page included. Present when `remaining_count` was `exact`, or was a number and there are fewer users than it.
+            remaining_count_at_least:
+              type: integer
+              description: A lower bound on the number of users from the start of this page onward, this page included. Present when `remaining_count` was a number and the count stopped at it.
+          required:
+            - starting_after
+            - ending_before
+            - has_next_page
+      required:
+        - data
+        - cursor
     PasswordHasher:
       type: string
       description: |-
@@ -18044,6 +18576,15 @@ components:
         pkce_required:
           type: boolean
           description: Whether all new OAuth authorization-code requests must use PKCE with the S256 challenge method.
+        refresh_token_rotation_grace_period:
+          type: integer
+          description: Seconds after a refresh during which the refresh token it replaced can be redeemed once more, for a client that never received the response. Only the token replaced by the most recent refresh is accepted; older refresh tokens are still treated as reuse. 0 makes refresh tokens strictly single use.
+        revoke_oauth_grants_on_session_end:
+          type: boolean
+          description: Whether an OAuth grant ends once the Clerk Session the user approved it from has ended (sign-out, expiry, or revocation). Clerk then refuses the grant's refresh token with invalid_grant and revokes the grant, and refuses its access tokens at the userinfo, introspection, token exchange and access token verification endpoints. A JWT access token that a resource server verifies on its own stays valid until it expires. Grants issued before this was recorded, and grants not approved from a Session, are unaffected. Cannot be enabled for an application on the legacy OAuth 2.0 provider.
+        revoke_oauth_grants_on_password_change:
+          type: boolean
+          description: Whether a password change that signs the user out of other sessions also revokes the user's OAuth grants (authorization codes, refresh tokens, and opaque access tokens). JWT access tokens cannot be revoked and stay valid until they expire. Requires the new OAuth IdP; applications on the legacy OAuth 2.0 provider are not affected.
         client_id_metadata_documents_advertised:
           type: boolean
           description: Whether the instance advertises support for Client ID Metadata Documents in its OAuth authorization server metadata.
@@ -18061,6 +18602,9 @@ components:
         - aud_claim_enabled
         - aud_claim_refresh_backfill_enabled
         - pkce_required
+        - refresh_token_rotation_grace_period
+        - revoke_oauth_grants_on_session_end
+        - revoke_oauth_grants_on_password_change
         - client_id_metadata_documents_advertised
         - client_id_metadata_documents_only_allow_pre_registered_clients
         - client_id_metadata_documents_block_implicitly_allowed_clients
@@ -18855,6 +19399,48 @@ components:
         - created_user_id
         - abandon_at
         - legal_accepted_at
+    OAuthApplicationClientIDMetadataDocumentDetails:
+      type: object
+      description: |
+        The admission and metadata state of a client identified by a Client ID Metadata Document. Null unless `client_id_metadata_document` is true.
+      properties:
+        pre_registered:
+          type: boolean
+          description: |
+            True when the client was pre-registered through the Dashboard or the Backend API. False when Clerk provisioned it on the client's first OAuth flow.
+        status:
+          type: string
+          enum:
+            - explicitly_allowed
+            - implicitly_allowed
+            - blocked
+          description: |
+            Whether the instance currently admits the client. Pre-registered clients are `explicitly_allowed`. Other clients are `blocked` when the instance blocks implicitly allowed clients, and `implicitly_allowed` otherwise.
+        metadata_status:
+          type: string
+          enum:
+            - ok
+            - error
+            - metadata_unavailable
+          description: |
+            The outcome of the last metadata document fetch, or `metadata_unavailable` when no fetched document backs the client.
+        metadata_fetched_at:
+          type: integer
+          format: int64
+          nullable: true
+          description: |
+            Unix timestamp in milliseconds of the last successful metadata document fetch.
+        metadata_error:
+          type: string
+          nullable: true
+          description: |
+            Why the last metadata document fetch failed, when `metadata_status` is `error`.
+      required:
+        - pre_registered
+        - status
+        - metadata_status
+        - metadata_fetched_at
+        - metadata_error
     OAuthApplication:
       type: object
       properties:
@@ -18876,8 +19462,18 @@ components:
         client_image_url:
           type: string
           nullable: true
+          description: |
+            The URL of the application's logo. For a client identified by a Client ID Metadata Document, this is the copy of the document's `logo_uri` that Clerk imports and hosts. Clerk starts the import when the client is registered or first starts an OAuth flow, and this is null until the import finishes.
         dynamically_registered:
           type: boolean
+        client_id_metadata_document:
+          type: boolean
+          description: |
+            True when `client_id` is the HTTPS URL of the client's Client ID Metadata Document (CIMD) rather than an identifier Clerk generated. The metadata document defines the client's redirect URIs. Clerk always makes these clients public, with PKCE and the consent screen required.
+        client_id_metadata_document_details:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/OAuthApplicationClientIDMetadataDocumentDetails'
         consent_screen_enabled:
           type: boolean
         pkce_required:
@@ -18932,6 +19528,8 @@ components:
         - instance_id
         - name
         - dynamically_registered
+        - client_id_metadata_document
+        - client_id_metadata_document_details
         - consent_screen_enabled
         - pkce_required
         - audience_uri
@@ -19636,6 +20234,15 @@ components:
           deprecated: true
           description: |
             A unique identifier for this agent task. Deprecated: use agent_task_id instead.
+        session_restricted:
+          type: boolean
+          description: |
+            Whether the agent task session is restricted. When true, the session can refresh only its own session token and read. Clerk's Frontend API refuses every other write from a browser client that holds the session, including touch, sign-out, profile and organization writes, sign-in and sign-up, and OAuth approval. It also refuses changing the session's workspace (its active organization).
+        session_organization_id:
+          type: string
+          nullable: true
+          description: |
+            The organization the agent task session starts in, and the only one a restricted session can use. Null means the personal workspace.
         url:
           type: string
           description: |
@@ -19645,6 +20252,7 @@ components:
         - agent_id
         - agent_task_id
         - task_id
+        - session_restricted
     WaitlistEntry:
       type: object
       additionalProperties: false
@@ -21038,7 +21646,12 @@ components:
           description: The timestamp when the event occurred (Unix timestamp in milliseconds).
         actor:
           type: string
-          description: The actor that performed the action (e.g., user ID).
+          description: |-
+            The ID of whoever triggered the event. `actor_type` says what kind
+            of principal it is: an end user, a Clerk Dashboard user, an
+            instance key, an API key, an integration, or Clerk itself. In an
+            impersonated session, it is the impersonated user and
+            `impersonator` holds whoever started the impersonation.
         actor_type:
           type: string
           description: |-
@@ -21058,7 +21671,15 @@ components:
               description: The user ID of the impersonator.
         subject:
           type: string
-          description: The subject of the event (e.g., user ID, resource ID).
+          description: |-
+            The ID of the resource the event is about, such as a user or an
+            organization. A change to a child record, such as an email address
+            or a membership, uses the ID of its parent user or organization.
+            Events that affect several resources use their lowest common
+            parent, and side effects use the primary resource's subject. The
+            instance ID is used when nothing more specific applies.
+            Events in the same flow can have different subjects; use
+            `group_id` to follow a flow.
         type:
           type: string
           description: The type of the log event.
@@ -21155,9 +21776,10 @@ components:
           type: string
           nullable: true
           description: |-
-            How the flow ended, `completed` or `failed`. Null while the flow
-            has not concluded: no status is recorded for a flow that is still
-            going or was given up.
+            How the flow ended: `completed`, `failed`, or `abandoned` when
+            nothing concluded it before its abandon deadline passed (a
+            sign-in or sign-up nobody finished). Null while the flow is still
+            going.
         status_label:
           type: string
           nullable: true
@@ -21294,6 +21916,31 @@ components:
         - object
         - event_type
         - fields
+    LogSchemaList:
+      type: object
+      description: |-
+        The schema of every log event type the instance can see, sorted by
+        `event_type`. Not paginated.
+      properties:
+        object:
+          type: string
+          description: String representing the object's type. Always "list".
+          example: list
+        data:
+          type: array
+          description: |-
+            One schema per concrete event type, each the same as the
+            response to a lookup by that type.
+          items:
+            $ref: '#/components/schemas/LogSchema'
+        total_count:
+          type: integer
+          format: int64
+          description: Total number of event type schemas in the list.
+      required:
+        - object
+        - data
+        - total_count
     LogWithPayload:
       description: |-
         A log entry with the full event payload. Returned by the
@@ -21710,6 +22357,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ClerkErrors'
+    Client-2:
+      description: Success
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Client-2'
     EmailAddress:
       description: Success
       content:
@@ -21833,14 +22486,22 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ClerkErrors'
-    User.List:
+    User.ListOrCursorPage:
       description: Success
       content:
         application/json:
           schema:
-            type: array
-            items:
-              $ref: '#/components/schemas/User'
+            oneOf:
+              - type: array
+                items:
+                  $ref: '#/components/schemas/User'
+              - $ref: '#/components/schemas/UserCursorPage'
+    FeatureNotEnabled:
+      description: Feature not enabled
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ClerkErrors'
     User:
       description: Success
       content:
@@ -21853,6 +22514,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/TotalCount'
+    User.List:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/User'
     CommerceSubscription:
       description: A commerce subscription.
       content:
@@ -22027,12 +22696,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ActorToken'
-    FeatureNotEnabled:
-      description: Feature not enabled
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ClerkErrors'
     Domains:
       description: A list of domains
       content:
@@ -22589,6 +23252,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/LogSchema'
+    Log.TypeList:
+      description: Every log event type the instance can see, with its payload schema.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LogSchemaList'
     Log.Read:
       description: A single log entry with full payload.
       content:
@@ -22683,6 +23352,37 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Directory'
+    DirectoryGroup.List:
+      description: A cursor-paginated list of groups for a directory.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DirectoryGroup'
+              cursor:
+                type: object
+                description: Cursor information for pagination.
+                properties:
+                  starting_after:
+                    type: string
+                    nullable: true
+                    description: Cursor to fetch the next page of results. Pass it back as `starting_after` on the next request.
+                  ending_before:
+                    type: string
+                    nullable: true
+                    description: Cursor to fetch the previous page of results. Pass it back as `ending_before` on the next request.
+                  has_next_page:
+                    type: boolean
+                    description: Whether more results can be fetched using the `starting_after` cursor.
+                required:
+                  - has_next_page
+            required:
+              - data
+              - cursor
     DirectoryGroup:
       description: A group reported by the identity provider for a directory.
       content:

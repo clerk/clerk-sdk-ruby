@@ -104,6 +104,8 @@ class Clerk::Models::Components::User
   def create_organizations_limit=(str_); end
   def bypass_client_trust(); end
   def bypass_client_trust=(str_); end
+  def app_review_account(); end
+  def app_review_account=(str_); end
   def scim(); end
   def scim=(str_); end
 end
