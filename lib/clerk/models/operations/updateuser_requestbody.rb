@@ -60,6 +60,14 @@ module Clerk
         field :skip_password_checks, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('skip_password_checks') } }
         # Set to `true` to sign out the user from all their active sessions once their password is updated. This parameter can only be used when providing a `password`.
         field :sign_out_of_other_sessions, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('sign_out_of_other_sessions') } }
+        # When set to `true`, also forgets all of the user's devices.
+        # The user's next sign-in on any device counts as a new device. It can require a Device Trust challenge, and Clerk can send the new device email.
+        # This parameter can only be used when providing a `password` or `password_digest` and setting `sign_out_of_other_sessions` to `true`. Otherwise, a 422 is returned and the user is not updated.
+        field :reset_device_trust, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('reset_device_trust') } }
+        # Use `reset_device_trust` instead. The devices are forgotten when either parameter is `true`.
+        #
+        # @deprecated true: This will be removed in a future release, please migrate away from it as soon as possible.
+        field :reset_client_trust, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('reset_client_trust') } }
         # In case TOTP is configured on the instance, you can provide the secret to enable it on the specific user without the need to reset it.
         field :totp_secret, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('totp_secret') } }
         # If true, the user can delete themselves with the Frontend API.
@@ -76,12 +84,14 @@ module Clerk
         field :created_at, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('created_at') } }
         # When set to `true`, the user will bypass Device Trust checks during sign-in.
         field :bypass_client_trust, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('bypass_client_trust') } }
+        # When set to `true`, the user can sign in with a password on an instance with the Native API on, even when password sign-in is off, and skips Device Trust checks. Use it for the account you give App Store and Google Play reviewers. Turning it on requires the Native API, a password, and an instance that does not require multi-factor authentication.
+        field :app_review_account, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('app_review_account') } }
         # If set to `true`, the user will be notified that their primary email address has changed.
         # By default, no notification is sent.
         field :notify_primary_email_address_changed, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('notify_primary_email_address_changed') } }
 
         
-        def initialize(password_digest: nil, password_hasher: nil, backup_codes: nil, external_id: nil, first_name: nil, last_name: nil, locale: nil, timezone: nil, primary_email_address_id: nil, primary_phone_number_id: nil, primary_web3_wallet_id: nil, username: nil, profile_image_id: nil, password: nil, skip_password_checks: nil, sign_out_of_other_sessions: nil, totp_secret: nil, delete_self_enabled: nil, create_organization_enabled: nil, legal_accepted_at: nil, skip_legal_checks: nil, create_organizations_limit: nil, created_at: nil, bypass_client_trust: nil, notify_primary_email_address_changed: false)
+        def initialize(password_digest: nil, password_hasher: nil, backup_codes: nil, external_id: nil, first_name: nil, last_name: nil, locale: nil, timezone: nil, primary_email_address_id: nil, primary_phone_number_id: nil, primary_web3_wallet_id: nil, username: nil, profile_image_id: nil, password: nil, skip_password_checks: nil, sign_out_of_other_sessions: nil, reset_device_trust: nil, reset_client_trust: nil, totp_secret: nil, delete_self_enabled: nil, create_organization_enabled: nil, legal_accepted_at: nil, skip_legal_checks: nil, create_organizations_limit: nil, created_at: nil, bypass_client_trust: nil, app_review_account: nil, notify_primary_email_address_changed: false)
           @password_digest = password_digest
           @password_hasher = password_hasher
           @backup_codes = backup_codes
@@ -98,6 +108,8 @@ module Clerk
           @password = password
           @skip_password_checks = skip_password_checks
           @sign_out_of_other_sessions = sign_out_of_other_sessions
+          @reset_device_trust = reset_device_trust
+          @reset_client_trust = reset_client_trust
           @totp_secret = totp_secret
           @delete_self_enabled = delete_self_enabled
           @create_organization_enabled = create_organization_enabled
@@ -106,6 +118,7 @@ module Clerk
           @create_organizations_limit = create_organizations_limit
           @created_at = created_at
           @bypass_client_trust = bypass_client_trust
+          @app_review_account = app_review_account
           @notify_primary_email_address_changed = notify_primary_email_address_changed
         end
 
@@ -128,6 +141,8 @@ module Clerk
           return false unless @password == other.password
           return false unless @skip_password_checks == other.skip_password_checks
           return false unless @sign_out_of_other_sessions == other.sign_out_of_other_sessions
+          return false unless @reset_device_trust == other.reset_device_trust
+          return false unless @reset_client_trust == other.reset_client_trust
           return false unless @totp_secret == other.totp_secret
           return false unless @delete_self_enabled == other.delete_self_enabled
           return false unless @create_organization_enabled == other.create_organization_enabled
@@ -136,6 +151,7 @@ module Clerk
           return false unless @create_organizations_limit == other.create_organizations_limit
           return false unless @created_at == other.created_at
           return false unless @bypass_client_trust == other.bypass_client_trust
+          return false unless @app_review_account == other.app_review_account
           return false unless @notify_primary_email_address_changed == other.notify_primary_email_address_changed
           true
         end
