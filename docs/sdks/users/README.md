@@ -98,7 +98,7 @@ req = Models::Operations::GetUserListRequest.new(
 )
 res = s.users.list(request: req)
 
-unless res.user_list.nil?
+unless res.user_list_or_cursor_page.nil?
   # handle response
 end
 
@@ -118,7 +118,8 @@ end
 
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
-| Models::Errors::ClerkErrors | 400, 401, 422               | application/json            |
+| Models::Errors::ClerkErrors | 400, 401, 403, 422          | application/json            |
+| Models::Errors::ClerkErrors | 503                         | application/json            |
 | Errors::APIError            | 4XX, 5XX                    | \*/\*                       |
 
 ## create
@@ -262,9 +263,10 @@ end
 
 ### Parameters
 
-| Parameter                      | Type                           | Required                       | Description                    |
-| ------------------------------ | ------------------------------ | ------------------------------ | ------------------------------ |
-| `user_id`                      | *::String*                     | :heavy_check_mark:             | The ID of the user to retrieve |
+| Parameter                                                                                                                 | Type                                                                                                                      | Required                                                                                                                  | Description                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `user_id`                                                                                                                 | *::String*                                                                                                                | :heavy_check_mark:                                                                                                        | The ID of the user to retrieve                                                                                            |
+| `include_directory_data`                                                                                                  | *Crystalline::Nilable.new(Crystalline::Boolean.new)*                                                                      | :heavy_minus_sign:                                                                                                        | When `true`, the user includes `directories`, their Directory Sync links and the groups they<br/>belong to in each directory. |
 
 ### Response
 
@@ -274,7 +276,7 @@ end
 
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
-| Models::Errors::ClerkErrors | 400, 401, 404               | application/json            |
+| Models::Errors::ClerkErrors | 400, 401, 404, 422          | application/json            |
 | Errors::APIError            | 4XX, 5XX                    | \*/\*                       |
 
 ## update
@@ -1662,6 +1664,8 @@ end
 ## set_password_compromised
 
 Sets the given user's password as compromised. The user will be prompted to reset their password on their next sign-in.
+When the password was not already compromised, or when `revoke_all_sessions` is `true`, it also marks all of the user's devices as untrusted. On instances with Device Trust enabled, the next password sign-in on any of those devices can require a Device Trust challenge.
+Calling it again on a password that is already compromised, without `revoke_all_sessions`, changes nothing.
 
 ### Example Usage
 

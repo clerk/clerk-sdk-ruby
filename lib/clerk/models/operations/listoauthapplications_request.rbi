@@ -16,4 +16,6 @@ class Clerk::Models::Operations::ListOAuthApplicationsRequest
   def offset=(str_); end
   def order_by(); end
   def order_by=(str_); end
+  def client_id_metadata_document(); end
+  def client_id_metadata_document=(str_); end
 end

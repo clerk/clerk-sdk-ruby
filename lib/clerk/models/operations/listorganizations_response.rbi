@@ -14,6 +14,6 @@ class Clerk::Models::Operations::ListOrganizationsResponse
   def status_code=(str_); end
   def raw_response(); end
   def raw_response=(str_); end
-  def organizations(); end
-  def organizations=(str_); end
+  def organizations_list_or_cursor_page(); end
+  def organizations_list_or_cursor_page=(str_); end
 end

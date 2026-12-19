@@ -28,12 +28,45 @@ module Clerk
         # respective organization should be included or excluded from the result set. Accepts up to 100 organization IDs.
         # Example: ?organization_id=+org_1&organization_id=-org_2
         field :organization_id, Crystalline::Nilable.new(Crystalline::Array.new(::String)), { 'query_param': { 'field_name': 'organization_id', 'style': 'form', 'explode': true } }
+        # Returns organizations matching every one of the given metadata filters. Repeat it once per filter; each
+        # value is a JSON object with these fields:
+        #
+        # - `scope` (required): `public` or `private`, the metadata to match against.
+        # - `key` (required): a case-sensitive, dot-separated path into the metadata, e.g. `billing.tier`. Escape a
+        #   literal dot in a key as `\.` and a backslash as `\\`.
+        # - `match` (required): `exists` matches organizations holding the key. `equals` matches a scalar value or
+        #   an array element, case-sensitively; `"250"` and `"true"` also match the JSON number and boolean.
+        # - `value`: required for `equals`; not allowed for `exists`.
+        # - `negate`: `true` inverts the filter. With `exists` it returns the organizations that do not hold the
+        #   key. With `equals` it returns the organizations that hold the key with a different value.
+        #
+        # Other fields are rejected.
+        #
+        # With `metadata`, the response has no `total_count`, `offset` plus `limit` cannot exceed 1000, and
+        # `starting_after` requires `pagination=cursor`.
+        field :metadata, Crystalline::Nilable.new(Crystalline::Array.new(::String)), { 'query_param': { 'field_name': 'metadata', 'style': 'form', 'explode': true } }
+        # `cursor` pages by cursor, with any filter, including `metadata`. The response then has no
+        # `total_count`: `data` holds the organizations, and `cursor` is
+        # `{"starting_after": <string or null>, "ending_before": null, "has_next_page": <boolean>}`.
+        # Pass its `starting_after` back as `starting_after` for the next page, keeping every other parameter
+        # identical, and stop when `has_next_page` is `false`. Only forward paging is supported.
+        #
+        # **Requires ordering by `created_at`**: `order_by` omitted, or set to `created_at`, `+created_at` or
+        # `-created_at`. Any other `order_by` value is rejected with a 422, as is a non-zero `offset`.
+        #
+        # `offset` pages by offset, the default, and does not accept `starting_after`.
+        field :pagination, Crystalline::Nilable.new(Models::Operations::ListOrganizationsPagination), { 'query_param': { 'field_name': 'pagination', 'style': 'form', 'explode': true } }
+        # With `pagination=cursor`, the `cursor.starting_after` of the previous response: the `id` of the last
+        # organization on the previous page. Returns the organizations that follow it. An `id` that is not an
+        # organization of this instance is rejected with a 422.
+        field :starting_after, Crystalline::Nilable.new(::String), { 'query_param': { 'field_name': 'starting_after', 'style': 'form', 'explode': true } }
         # Allows to return organizations in a particular order.
         # At the moment, you can order the returned organizations either by their `name`, `created_at` or `members_count`.
         # In order to specify the direction, you can use the `+/-` symbols prepended in the property to order by.
         # For example, if you want organizations to be returned in descending order according to their `created_at` property, you can use `-created_at`.
         # If you don't use `+` or `-`, then `+` is implied.
         # Defaults to `-created_at`.
+        # Only the `created_at` orderings can be combined with `pagination=cursor`; see that parameter.
         field :order_by, Crystalline::Nilable.new(::String), { 'query_param': { 'field_name': 'order_by', 'style': 'form', 'explode': true } }
         # Applies a limit to the number of results returned.
         # Can be used for paginating the results together with `offset`.
@@ -44,12 +77,15 @@ module Clerk
         field :offset, Crystalline::Nilable.new(::Integer), { 'query_param': { 'field_name': 'offset', 'style': 'form', 'explode': true } }
 
         
-        def initialize(include_members_count: nil, include_missing_member_with_elevated_permissions: nil, query: nil, user_id: nil, organization_id: nil, order_by: '-created_at', limit: 10, offset: 0)
+        def initialize(include_members_count: nil, include_missing_member_with_elevated_permissions: nil, query: nil, user_id: nil, organization_id: nil, metadata: nil, pagination: nil, starting_after: nil, order_by: '-created_at', limit: 10, offset: 0)
           @include_members_count = include_members_count
           @include_missing_member_with_elevated_permissions = include_missing_member_with_elevated_permissions
           @query = query
           @user_id = user_id
           @organization_id = organization_id
+          @metadata = metadata
+          @pagination = pagination
+          @starting_after = starting_after
           @order_by = order_by
           @limit = limit
           @offset = offset
@@ -63,6 +99,9 @@ module Clerk
           return false unless @query == other.query
           return false unless @user_id == other.user_id
           return false unless @organization_id == other.organization_id
+          return false unless @metadata == other.metadata
+          return false unless @pagination == other.pagination
+          return false unless @starting_after == other.starting_after
           return false unless @order_by == other.order_by
           return false unless @limit == other.limit
           return false unless @offset == other.offset

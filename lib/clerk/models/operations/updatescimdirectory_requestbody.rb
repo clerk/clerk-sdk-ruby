@@ -27,15 +27,21 @@ module Clerk
         field :attribute_mapping, Crystalline::Nilable.new(Crystalline::Hash.new(::Symbol, ::String)), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('attribute_mapping') } }
         # Whether group-to-role mapping is enabled for this directory.
         field :group_role_mapping_enabled, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('group_role_mapping_enabled') } }
+        # Custom attributes to map from the IdP to the user's profile via SCIM provisioning.
+        # Replaces the current list. A directory that has an enterprise connection shares the
+        # list with it, so the connection's custom attributes change too. Requires the custom
+        # attributes feature to be enabled for the instance.
+        field :custom_attributes, Crystalline::Nilable.new(Crystalline::Array.new(Models::Operations::UpdateSCIMDirectoryCustomAttribute)), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('custom_attributes') } }
 
         
-        def initialize(name: nil, enabled: nil, paused: nil, provider: nil, attribute_mapping: nil, group_role_mapping_enabled: nil)
+        def initialize(name: nil, enabled: nil, paused: nil, provider: nil, attribute_mapping: nil, group_role_mapping_enabled: nil, custom_attributes: nil)
           @name = name
           @enabled = enabled
           @paused = paused
           @provider = provider
           @attribute_mapping = attribute_mapping
           @group_role_mapping_enabled = group_role_mapping_enabled
+          @custom_attributes = custom_attributes
         end
 
         
@@ -47,6 +53,7 @@ module Clerk
           return false unless @provider == other.provider
           return false unless @attribute_mapping == other.attribute_mapping
           return false unless @group_role_mapping_enabled == other.group_role_mapping_enabled
+          return false unless @custom_attributes == other.custom_attributes
           true
         end
       end
