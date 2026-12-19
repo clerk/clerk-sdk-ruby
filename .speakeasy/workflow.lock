@@ -14,7 +14,7 @@ targets:
         sourceRevisionDigest: sha256:f4465a610dc6d8e07062387ab8053f021135a67d4a4f9e9134f9985c0f0a9e18
         sourceBlobDigest: sha256:6a9b65e4690618320d27f2482fc2df9c72a5659b6cc4d38127cf5d8c08cd76f1
         codeSamplesNamespace: clerk-oas-ruby-code-samples
-        codeSamplesRevisionDigest: sha256:422dc0010f42e28ae47424121e09066f66025855ccc254682a4123497e1db1fd
+        codeSamplesRevisionDigest: sha256:cc21ca071926ef580672bcc24db912b1acb4d4cd2a331b141bbeb60651938116
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest
@@ -33,7 +33,7 @@ workflow:
             source: Clerk-OAS
             publish:
                 rubygems:
-                    token: $rubygems_auth_token
+                    useTrustedPublishing: true
             codeSamples:
                 registry:
                     location: registry.speakeasyapi.dev/clerk/clerk/clerk-oas-ruby-code-samples

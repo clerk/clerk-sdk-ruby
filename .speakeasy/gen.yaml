@@ -33,7 +33,7 @@ generation:
     generateNewTests: true
     skipResponseBodyAssertions: false
 ruby:
-  version: 9.2.0
+  version: 9.2.1
   additionalDependencies:
     development:
       activesupport: ~> 8.0.0

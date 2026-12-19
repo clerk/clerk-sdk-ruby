@@ -76,9 +76,9 @@ module Clerk
       end
       @language = 'ruby'
       @openapi_doc_version = '2026-05-12'
-      @sdk_version = '9.2.0'
+      @sdk_version = '9.2.1'
       @gen_version = '2.973.8'
-      @user_agent = 'speakeasy-sdk/ruby 9.2.0 2.973.8 2026-05-12 clerk-sdk-ruby'
+      @user_agent = 'speakeasy-sdk/ruby 9.2.1 2.973.8 2026-05-12 clerk-sdk-ruby'
     end
 
     
