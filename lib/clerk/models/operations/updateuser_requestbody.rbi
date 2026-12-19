@@ -40,6 +40,10 @@ class Clerk::Models::Operations::UpdateUserRequestBody
   def skip_password_checks=(str_); end
   def sign_out_of_other_sessions(); end
   def sign_out_of_other_sessions=(str_); end
+  def reset_device_trust(); end
+  def reset_device_trust=(str_); end
+  def reset_client_trust(); end
+  def reset_client_trust=(str_); end
   def totp_secret(); end
   def totp_secret=(str_); end
   def delete_self_enabled(); end
@@ -56,6 +60,8 @@ class Clerk::Models::Operations::UpdateUserRequestBody
   def created_at=(str_); end
   def bypass_client_trust(); end
   def bypass_client_trust=(str_); end
+  def app_review_account(); end
+  def app_review_account=(str_); end
   def notify_primary_email_address_changed(); end
   def notify_primary_email_address_changed=(str_); end
 end

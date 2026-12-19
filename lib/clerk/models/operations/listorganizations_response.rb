@@ -18,15 +18,16 @@ module Clerk
         field :status_code, ::Integer
         # Raw HTTP response; suitable for custom response parsing
         field :raw_response, ::Faraday::Response
-        # A list of organizations
-        field :organizations, Crystalline::Nilable.new(Models::Components::Organizations)
+        # A list of organizations. With `metadata` it has no `total_count`, and with `pagination=cursor` it is a
+        # cursor page.
+        field :organizations_list_or_cursor_page, Crystalline::Nilable.new(Crystalline::Union.new(Models::Components::Organizations, Models::Components::OrganizationsWithoutTotalCount, Models::Components::OrganizationCursorPage))
 
         
-        def initialize(content_type:, status_code:, raw_response:, organizations: nil)
+        def initialize(content_type:, status_code:, raw_response:, organizations_list_or_cursor_page: nil)
           @content_type = content_type
           @status_code = status_code
           @raw_response = raw_response
-          @organizations = organizations
+          @organizations_list_or_cursor_page = organizations_list_or_cursor_page
         end
 
         
@@ -35,7 +36,7 @@ module Clerk
           return false unless @content_type == other.content_type
           return false unless @status_code == other.status_code
           return false unless @raw_response == other.raw_response
-          return false unless @organizations == other.organizations
+          return false unless @organizations_list_or_cursor_page == other.organizations_list_or_cursor_page
           true
         end
       end

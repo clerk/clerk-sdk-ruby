@@ -47,6 +47,7 @@ module Clerk
   autoload :Logs, 'clerk/logs'
   autoload :ScimDirectories, 'clerk/scimdirectories'
   autoload :Directories, 'clerk/directories'
+  autoload :SigningKeys, 'clerk/signingkeys'
   autoload :AdminPortalLinkTokens, 'clerk/admin_portal_link_tokens'
   autoload :APIKeys, 'clerk/api_keys'
   autoload :M2m, 'clerk/m2m'

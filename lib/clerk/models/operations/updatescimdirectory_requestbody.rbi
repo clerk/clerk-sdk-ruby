@@ -20,4 +20,6 @@ class Clerk::Models::Operations::UpdateSCIMDirectoryRequestBody
   def attribute_mapping=(str_); end
   def group_role_mapping_enabled(); end
   def group_role_mapping_enabled=(str_); end
+  def custom_attributes(); end
+  def custom_attributes=(str_); end
 end

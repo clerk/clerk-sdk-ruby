@@ -47,6 +47,11 @@ module Clerk
       # Results can be paginated using the optional `limit` and `offset` query parameters.
       # The organizations are ordered by descending creation date.
       # Most recent organizations will be returned first.
+      #
+      # To walk more than a few pages, pass `pagination=cursor` and page with `starting_after` rather than `offset`.
+      # A cursor page costs the same no matter how far into the list it sits, while a large `offset`
+      # has to walk and discard every row before it. Cursor pagination requires the `created_at` ordering,
+      # which is the default.
       url, params = @sdk_configuration.get_server_details
       base_url = Utils.template_url(url, params)
       url = "#{base_url}/organizations"
@@ -143,12 +148,12 @@ module Clerk
             response: http_response
           )
           response_data = http_response.env.response_body
-          obj = Crystalline.unmarshal_json(::JSON.parse(response_data), Models::Components::Organizations)
+          obj = Crystalline.unmarshal_json(::JSON.parse(response_data), Crystalline::Union.new(Models::Components::Organizations, Models::Components::OrganizationsWithoutTotalCount, Models::Components::OrganizationCursorPage))
           response = Models::Operations::ListOrganizationsResponse.new(
             status_code: http_response.status,
             content_type: content_type,
             raw_response: http_response,
-            organizations: obj
+            organizations_list_or_cursor_page: obj
           )
 
           return response
@@ -768,7 +773,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['404'])
+      elsif Utils.match_status_code(http_response.status, ['404', '409'])
         if Utils.match_content_type(content_type, 'application/json')
           http_response = @sdk_configuration.hooks.after_success(
             hook_ctx: SDKHooks::AfterSuccessHookContext.new(

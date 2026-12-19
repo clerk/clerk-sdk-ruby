@@ -157,3 +157,13 @@ Based on:
 - [ruby v9.1.0] .
 ### Releases
 - [Ruby Gems v9.1.0] https://rubygems.org/gems/clerk-sdk-ruby/versions/9.1.0 - .
+
+## 2026-12-19 00:27:27
+### Changes
+Based on:
+- OpenAPI Doc  
+- Speakeasy CLI 1.814.7 (2.973.8) https://github.com/speakeasy-api/speakeasy
+### Generated
+- [ruby v9.1.1] .
+### Releases
+- [Ruby Gems v9.1.1] https://rubygems.org/gems/clerk-sdk-ruby/versions/9.1.1 - .

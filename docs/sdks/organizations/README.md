@@ -24,6 +24,11 @@ Results can be paginated using the optional `limit` and `offset` query parameter
 The organizations are ordered by descending creation date.
 Most recent organizations will be returned first.
 
+To walk more than a few pages, pass `pagination=cursor` and page with `starting_after` rather than `offset`.
+A cursor page costs the same no matter how far into the list it sits, while a large `offset`
+has to walk and discard every row before it. Cursor pagination requires the `created_at` ordering,
+which is the default.
+
 ### Example Usage
 
 <!-- UsageSnippet language="ruby" operationID="ListOrganizations" method="get" path="/organizations" -->
@@ -46,7 +51,7 @@ req = Models::Operations::ListOrganizationsRequest.new(
 )
 res = s.organizations.list(request: req)
 
-unless res.organizations.nil?
+unless res.organizations_list_or_cursor_page.nil?
   # handle response
 end
 
@@ -255,7 +260,7 @@ end
 
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
-| Models::Errors::ClerkErrors | 404                         | application/json            |
+| Models::Errors::ClerkErrors | 404, 409                    | application/json            |
 | Errors::APIError            | 4XX, 5XX                    | \*/\*                       |
 
 ## merge_metadata

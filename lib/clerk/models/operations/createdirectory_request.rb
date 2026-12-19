@@ -12,19 +12,19 @@ module Clerk
         
         include Crystalline::MetadataFields
 
-        # The ID of the enterprise connection to associate with this directory.
-        field :enterprise_connection_id, ::String, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('enterprise_connection_id'), required: true } }
         # The identity provider for this directory.
         field :provider, ::String, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('provider'), required: true } }
+        # The ID of the enterprise connection to associate with this directory. Required, except on instances that allow a directory without a connection.
+        field :enterprise_connection_id, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('enterprise_connection_id') } }
         # A human-friendly name for the directory.
         field :name, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('name') } }
         # Optional directory group to organization role mappings to create with the directory.
         field :group_role_mappings, Crystalline::Nilable.new(Crystalline::Array.new(Models::Operations::CreateDirectoryGroupRoleMapping)), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('group_role_mappings') } }
 
         
-        def initialize(enterprise_connection_id:, provider:, name: nil, group_role_mappings: nil)
-          @enterprise_connection_id = enterprise_connection_id
+        def initialize(provider:, enterprise_connection_id: nil, name: nil, group_role_mappings: nil)
           @provider = provider
+          @enterprise_connection_id = enterprise_connection_id
           @name = name
           @group_role_mappings = group_role_mappings
         end
@@ -32,8 +32,8 @@ module Clerk
         
         def ==(other)
           return false unless other.is_a? self.class
-          return false unless @enterprise_connection_id == other.enterprise_connection_id
           return false unless @provider == other.provider
+          return false unless @enterprise_connection_id == other.enterprise_connection_id
           return false unless @name == other.name
           return false unless @group_role_mappings == other.group_role_mappings
           true
