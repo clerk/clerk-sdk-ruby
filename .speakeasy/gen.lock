@@ -5,15 +5,15 @@ management:
   docVersion: "2026-05-12"
   speakeasyVersion: 1.814.7
   generationVersion: 2.973.8
-  releaseVersion: 9.2.0
-  configChecksum: 91e771ae4533385b37ca12a3b7e54cd0
+  releaseVersion: 9.2.1
+  configChecksum: 2dcfa04a9bd717861d60978ed8274ca9
   repoURL: https://github.com/clerk/clerk-sdk-ruby.git
   installationURL: https://github.com/clerk/clerk-sdk-ruby
   published: true
 persistentEdits:
-  generation_id: 1065412f-9ea8-4f4b-9e8f-dad390fccbf4
-  pristine_commit_hash: d44a246dd5b1036f680e6d54c44d9c2482d22cab
-  pristine_tree_hash: 1219446cd82377896d756d1acec62b1495ba5970
+  generation_id: 36927ef4-dd47-4256-9dc8-5f865ec71771
+  pristine_commit_hash: ba05658f5d14ea0551128ee2ed26b09ac32a6b46
+  pristine_tree_hash: 24ca126296ffd58a182d32cdc2f601b6f48e6b2f
 features:
   ruby:
     additionalProperties: 0.1.1
@@ -51,8 +51,8 @@ trackedFiles:
     pristine_git_object: b0ea40558f3ca80dcf7d30b159d34a1e5ab33440
   Gemfile.lock:
     id: 21fb5836b499
-    last_write_checksum: sha1:4cd5afd3936fa03d64d2ea7bfb76243ea9f7a360
-    pristine_git_object: 1c98d774e3d6ff0e54b1ba67f619cfb64828f129
+    last_write_checksum: sha1:2de082ea4649a0902531e9809aab42e59bc0d031
+    pristine_git_object: ad592fcb93749648f4222a71dcb439292d4cb1ff
   Rakefile:
     id: 44b7fa1ba503
     last_write_checksum: sha1:a586fbe304fe2796dd3ae6d82eab76a6d0ed19ae
@@ -63,8 +63,8 @@ trackedFiles:
     pristine_git_object: 02061974cdb8ca553123eda01f761a8b145e2f5c
   clerk-sdk-ruby.gemspec:
     id: 1d24faa8ee4c
-    last_write_checksum: sha1:e23975f52df8c9a0251c2184ca311e7520540c2d
-    pristine_git_object: b6dcc5495b8f02ef942e0719660a6a640eedc8ab
+    last_write_checksum: sha1:bc7d3ded93fbaf1e45d86ce1b8b3109342c5f6c2
+    pristine_git_object: 02bf2165f76b308719e662fc2bd43b97268402ce
   docs/models/components/action.md:
     id: 4c3e678208a3
     last_write_checksum: sha1:b2c812855b499311371bbfcfc1146bb169fcde20
@@ -16547,8 +16547,8 @@ trackedFiles:
     pristine_git_object: c64c4874672190c76f46503b56f3e92b488adb9d
   lib/clerk/sdkconfiguration.rb:
     id: 005b930c709e
-    last_write_checksum: sha1:6876ec4422d25d829d96af1299c9de1ab7d3e2f2
-    pristine_git_object: 45421a88f684ad16cf172e2db9dec7dba94ff083
+    last_write_checksum: sha1:ccf20a3ac210663787d08169d5e25baa8bbe77d3
+    pristine_git_object: 35aa34e5856d7b4d2370d2efd5f9f6ccdd2b9a10
   lib/clerk/sdkconfiguration.rbi:
     id: c7163e8cf2ca
     last_write_checksum: sha1:fea1767a154b4575f107e7dda123f1cc89a1c581
@@ -19619,7 +19619,6 @@ examples:
         "401":
           application/json: {"errors": [{"message": "<value>", "long_message": "<value>", "code": "<value>"}]}
 examplesVersion: 1.0.2
-releaseNotes: "## Ruby SDK Changes:\n* `open_api_client.users.list()`: \n  *  `request` **Changed**\n  *  `response` **Changed** (Breaking ⚠️)\n  *  `error` **Changed**\n* `open_api_client.organizations.list()`: \n  *  `request` **Changed**\n  *  `response` **Changed** (Breaking ⚠️)\n* `open_api_client.oauth_applications.list()`: \n  *  `request` **Changed** (Breaking ⚠️)\n  *  `response.data[]` **Changed**\n* `open_api_client.clients.revoke()`: **Added**\n* `open_api_client.logs.list_types()`: **Added**\n* `open_api_client.directories.list_groups()`: **Added**\n* `open_api_client.signing_keys.list()`: **Added**\n* `open_api_client.signing_keys.promote()`: **Added**\n* `open_api_client.signing_keys.rollback()`: **Added**\n* `open_api_client.signing_keys.revoke()`: **Added**\n* `open_api_client.jwks.get_jwks()`:  `response.keys[].y` **Added**\n* `open_api_client.clients.list()`:  `response.[].revoked_at` **Added**\n* `open_api_client.clients.verify()`:  `response.revoked_at` **Added**\n* `open_api_client.clients.get()`:  `response.revoked_at` **Added**\n* `open_api_client.sessions.revoke()`:  `request.body` **Changed**\n* `open_api_client.users.create()`: \n  *  `request.app_review_account` **Added**\n  *  `response.app_review_account` **Added**\n* `open_api_client.users.get()`: \n  *  `request.include_directory_data` **Added**\n  *  `response.app_review_account` **Added**\n  *  `error.status[422]` **Added**\n* `open_api_client.users.update()`: \n  *  `request.body` **Changed**\n  *  `response.app_review_account` **Added**\n* `open_api_client.users.ban()`:  `response.app_review_account` **Added**\n* `open_api_client.users.unban()`:  `response.app_review_account` **Added**\n* `open_api_client.users.bulk_ban()`:  `response.[].app_review_account` **Added**\n* `open_api_client.users.bulk_unban()`:  `response.[].app_review_account` **Added**\n* `open_api_client.users.lock()`:  `response.app_review_account` **Added**\n* `open_api_client.users.unlock()`:  `response.app_review_account` **Added**\n* `open_api_client.users.merge()`:  `response.user.app_review_account` **Added**\n* `open_api_client.users.set_profile_image()`:  `response.app_review_account` **Added**\n* `open_api_client.users.delete_profile_image()`:  `response.app_review_account` **Added**\n* `open_api_client.users.update_metadata()`:  `response.app_review_account` **Added**\n* `open_api_client.users.replace_metadata()`:  `response.app_review_account` **Added**\n* `open_api_client.users.remove_password()`:  `response.app_review_account` **Added**\n* `open_api_client.users.verify_password()`:  `error.status[429]` **Added**\n* `open_api_client.users.verify_totp()`:  `error.status[429]` **Added**\n* `open_api_client.users.set_password_compromised()`:  `response.app_review_account` **Added**\n* `open_api_client.users.unset_password_compromised()`:  `response.app_review_account` **Added**\n* `open_api_client.actor_tokens.create()`: \n  *  `request.actor.type` **Added**\n* `open_api_client.instance_settings.get_o_auth_application_settings()`:  `response` **Changed**\n* `open_api_client.instance_settings.update_o_auth_application_settings()`: \n  *  `request` **Changed**\n  *  `response` **Changed**\n  *  `error.status[403]` **Added**\n* `open_api_client.organizations.delete()`:  `error.status[409]` **Added**\n* `open_api_client.organization_domains.delete()`:  `error.status[422]` **Added**\n* `open_api_client.oauth_applications.create()`: \n  *  `request` **Changed**\n  *  `response` **Changed**\n* `open_api_client.oauth_applications.get()`:  `response` **Changed**\n* `open_api_client.oauth_applications.update()`:  `response` **Changed**\n* `open_api_client.oauth_applications.upload_logo()`: \n  *  `response` **Changed**\n  *  `error.status[422]` **Added**\n* `open_api_client.oauth_applications.rotate_secret()`: \n  *  `response` **Changed**\n  *  `error.status[422]` **Added**\n* `open_api_client.agent_tasks.create()`: \n  *  `request` **Changed**\n  *  `response` **Changed**\n* `open_api_client.agent_tasks.revoke()`:  `response` **Changed**\n* `open_api_client.logs.list()`: \n  *  `request.end_user_facing_only` **Deprecated**\n* `open_api_client.logs.list_group_events()`: \n  *  `request.started_at` **Changed**\n  *  `error.status[404]` **Added**\n* `open_api_client.scim_directories.update()`: \n  *  `request.body.custom_attributes` **Added**\n* `open_api_client.directories.create()`: \n  *  `request.enterprise_connection_id` **Changed**\n  *  `error.status[402]` **Added**\n* `open_api_client.directories.update()`: \n  *  `request.body.custom_attributes` **Added**\n* `open_api_client.oauth_access_tokens.verify()`:  `response.union(class (0))` **Changed**\n"
 generatedFiles:
   - .gitattributes
   - .rubocop.yml
