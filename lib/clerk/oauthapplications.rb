@@ -41,18 +41,12 @@ module Clerk
 
 
     
-    def list(limit: nil, offset: nil, order_by: nil, name_query: nil, retries: nil, timeout_ms: nil, http_headers: nil)
+    def list(request:, retries: nil, timeout_ms: nil, http_headers: nil)
       # list - Get a list of OAuth applications for an instance
       # This request returns the list of OAuth applications for an instance.
       # Results can be paginated using the optional `limit` and `offset` query parameters.
       # The OAuth applications are ordered by descending creation date.
       # Most recent OAuth applications will be returned first.
-      request = Models::Operations::ListOAuthApplicationsRequest.new(
-        limit: limit,
-        offset: offset,
-        order_by: order_by,
-        name_query: name_query
-      )
       url, params = @sdk_configuration.get_server_details
       base_url = Utils.template_url(url, params)
       url = "#{base_url}/oauth_applications"
@@ -193,6 +187,16 @@ module Clerk
       # Creates a new OAuth application with the given name and callback URL for an instance.
       # The callback URL must be a valid URL.
       # All URL schemes are allowed such as `http://`, `https://`, `myapp://`, etc...
+      #
+      # To pre-register a client identified by a Client ID Metadata Document (CIMD), set
+      # `client_id_metadata_document_url` instead. This requires the new OAuth provider. Only `name` and `scopes` may
+      # change it: the metadata document defines the redirect URIs, and Clerk makes the client public with the consent
+      # screen and PKCE, without device authorization or token exchange. A request that asks for anything else, such as
+      # redirect URIs or `consent_screen_enabled: false`, is rejected. When the instance
+      # already has an implicitly provisioned client for the URL, that client becomes pre-registered and keeps its
+      # stored metadata, and its existing scopes unless `scopes` is non-empty. For a new client, the metadata document is fetched before the response is returned. If the
+      # fetch fails, the client is still registered and `client_id_metadata_document_details.metadata_status` is
+      # `error`. CIMD clients are public and never have a client secret.
       url, params = @sdk_configuration.get_server_details
       base_url = Utils.template_url(url, params)
       url = "#{base_url}/oauth_applications"
@@ -483,7 +487,12 @@ module Clerk
     
     def update(body:, oauth_application_id:, retries: nil, timeout_ms: nil, http_headers: nil)
       # update - Update an OAuth application
-      # Updates an existing OAuth application
+      # Updates an existing OAuth application.
+      #
+      # For a client identified by a Client ID Metadata Document (`client_id_metadata_document` is true), only
+      # `name` and `scopes` can be updated. Its metadata document and Clerk define the other values, and a request
+      # that would change one of them is rejected. An empty `scopes`
+      # value resets the client to the instance's default scopes.
       request = Models::Operations::UpdateOAuthApplicationRequest.new(
         oauth_application_id: oauth_application_id,
         body: body
@@ -642,6 +651,10 @@ module Clerk
       # delete - Delete an OAuth application
       # Deletes the given OAuth application.
       # This is not reversible.
+      #
+      # Deleting a client identified by a Client ID Metadata Document removes it from the instance's pre-registered
+      # clients and revokes its tokens. Unless the instance only allows pre-registered clients, the client's next
+      # OAuth flow provisions it again as an implicitly allowed client.
       request = Models::Operations::DeleteOAuthApplicationRequest.new(
         oauth_application_id: oauth_application_id
       )
@@ -789,6 +802,8 @@ module Clerk
       # This endpoint uses the `multipart/form-data` request content type and accepts a file of image type.
       # The file size cannot exceed 10MB.
       # Only the following file content types are supported: `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
+      # Clients identified by a Client ID Metadata Document don't support custom logos. Their `client_image_url` is
+      # the logo Clerk imports from the metadata document's `logo_uri`.
       request = Models::Operations::UploadOAuthApplicationLogoRequest.new(
         oauth_application_id: oauth_application_id,
         body: body
@@ -915,7 +930,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '413'])
+      elsif Utils.match_status_code(http_response.status, ['400', '403', '404', '413', '422'])
         if Utils.match_content_type(content_type, 'application/json')
           http_response = @sdk_configuration.hooks.after_success(
             hook_ctx: SDKHooks::AfterSuccessHookContext.new(
@@ -946,6 +961,7 @@ module Clerk
       # rotate_secret - Rotate the client secret of the given OAuth application
       # Rotates the OAuth application's client secret.
       # When the client secret is rotated, make sure to update it in authorized OAuth clients.
+      # Clients identified by a Client ID Metadata Document are public and have no client secret to rotate.
       request = Models::Operations::RotateOAuthApplicationSecretRequest.new(
         oauth_application_id: oauth_application_id
       )
@@ -1060,7 +1076,7 @@ module Clerk
         else
           raise ::Clerk::Models::Errors::APIError.new(status_code: http_response.status, body: http_response.env.response_body, raw_response: http_response), 'Unknown content type received'
         end
-      elsif Utils.match_status_code(http_response.status, ['403', '404'])
+      elsif Utils.match_status_code(http_response.status, ['403', '404', '422'])
         if Utils.match_content_type(content_type, 'application/json')
           http_response = @sdk_configuration.hooks.after_success(
             hook_ctx: SDKHooks::AfterSuccessHookContext.new(

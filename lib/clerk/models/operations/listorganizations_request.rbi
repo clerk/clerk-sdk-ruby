@@ -18,6 +18,12 @@ class Clerk::Models::Operations::ListOrganizationsRequest
   def user_id=(str_); end
   def organization_id(); end
   def organization_id=(str_); end
+  def metadata(); end
+  def metadata=(str_); end
+  def pagination(); end
+  def pagination=(str_); end
+  def starting_after(); end
+  def starting_after=(str_); end
   def order_by(); end
   def order_by=(str_); end
   def limit(); end

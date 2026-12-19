@@ -1,9 +1,9 @@
-speakeasyVersion: 1.810.0
+speakeasyVersion: 1.814.7
 sources:
     Clerk-OAS:
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:2be4bcfa89d6e67bbc505197b1270eb7b447e399f7217de59c9460334f262759
-        sourceBlobDigest: sha256:5e346904a8032a58934aa9ffda4947073c219b2bf101e5b6471f37496838fa15
+        sourceRevisionDigest: sha256:f4465a610dc6d8e07062387ab8053f021135a67d4a4f9e9134f9985c0f0a9e18
+        sourceBlobDigest: sha256:6a9b65e4690618320d27f2482fc2df9c72a5659b6cc4d38127cf5d8c08cd76f1
         tags:
             - latest
             - "2026-05-12"
@@ -11,10 +11,10 @@ targets:
     clerk:
         source: Clerk-OAS
         sourceNamespace: clerk-openapi
-        sourceRevisionDigest: sha256:2be4bcfa89d6e67bbc505197b1270eb7b447e399f7217de59c9460334f262759
-        sourceBlobDigest: sha256:5e346904a8032a58934aa9ffda4947073c219b2bf101e5b6471f37496838fa15
+        sourceRevisionDigest: sha256:f4465a610dc6d8e07062387ab8053f021135a67d4a4f9e9134f9985c0f0a9e18
+        sourceBlobDigest: sha256:6a9b65e4690618320d27f2482fc2df9c72a5659b6cc4d38127cf5d8c08cd76f1
         codeSamplesNamespace: clerk-oas-ruby-code-samples
-        codeSamplesRevisionDigest: sha256:91bfe9afc414be111583e55183fb6bbb2f7df5aedd6d9a8f1d44ebf37e291685
+        codeSamplesRevisionDigest: sha256:422dc0010f42e28ae47424121e09066f66025855ccc254682a4123497e1db1fd
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest

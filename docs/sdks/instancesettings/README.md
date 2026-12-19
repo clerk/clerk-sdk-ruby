@@ -297,7 +297,7 @@ end
 
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
-| Models::Errors::ClerkErrors | 422                         | application/json            |
+| Models::Errors::ClerkErrors | 403, 422                    | application/json            |
 | Errors::APIError            | 4XX, 5XX                    | \*/\*                       |
 
 ## change_domain

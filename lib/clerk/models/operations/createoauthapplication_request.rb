@@ -13,8 +13,15 @@ module Clerk
         include Crystalline::MetadataFields
 
         # The name of the new OAuth application.
+        # Required, unless `client_id_metadata_document_url` is set: the name then defaults to the metadata
+        # document's `client_name`, or to the URL's host.
         # Max length: 256
-        field :name, ::String, { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('name'), required: true } }
+        field :name, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('name') } }
+        # The HTTPS URL of a Client ID Metadata Document (CIMD), at most 512 bytes, with a path and without
+        # credentials or a fragment. Pre-registers the client the document describes, using the URL as its
+        # `client_id`. Only `name` and `scopes` change the client. Other fields are rejected when they ask
+        # for something a CIMD client can't have, such as redirect URIs or `consent_screen_enabled: false`.
+        field :client_id_metadata_document_url, Crystalline::Nilable.new(::String), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('client_id_metadata_document_url') } }
         # Enable exchanges from the active audience. Requires an audience URI. Disabling preserves target configuration.
         field :token_exchange_enabled, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('token_exchange_enabled') } }
         # Confirm adoption of an existing unowned resource, preserving its accepted scopes and target references. Does not override another application's reservation.
@@ -39,8 +46,9 @@ module Clerk
         field :device_authorization_grant_enabled, Crystalline::Nilable.new(Crystalline::Boolean.new), { 'format_json': { 'letter_case': ::Clerk::Utils.field_name('device_authorization_grant_enabled') } }
 
         
-        def initialize(name:, token_exchange_enabled: nil, adopt_audience_resource: nil, redirect_uris: nil, callback_url: nil, audience_uri: nil, public: nil, scopes: 'profile email', consent_screen_enabled: true, pkce_required: false, device_authorization_grant_enabled: false)
+        def initialize(name: nil, client_id_metadata_document_url: nil, token_exchange_enabled: nil, adopt_audience_resource: nil, redirect_uris: nil, callback_url: nil, audience_uri: nil, public: nil, scopes: 'profile email', consent_screen_enabled: true, pkce_required: false, device_authorization_grant_enabled: false)
           @name = name
+          @client_id_metadata_document_url = client_id_metadata_document_url
           @token_exchange_enabled = token_exchange_enabled
           @adopt_audience_resource = adopt_audience_resource
           @redirect_uris = redirect_uris
@@ -57,6 +65,7 @@ module Clerk
         def ==(other)
           return false unless other.is_a? self.class
           return false unless @name == other.name
+          return false unless @client_id_metadata_document_url == other.client_id_metadata_document_url
           return false unless @token_exchange_enabled == other.token_exchange_enabled
           return false unless @adopt_audience_resource == other.adopt_audience_resource
           return false unless @redirect_uris == other.redirect_uris
