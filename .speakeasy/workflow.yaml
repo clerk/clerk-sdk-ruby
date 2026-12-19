@@ -15,7 +15,7 @@ targets:
         source: Clerk-OAS
         publish:
             rubygems:
-                token: $rubygems_auth_token
+                useTrustedPublishing: true
         codeSamples:
             registry:
                 location: registry.speakeasyapi.dev/clerk/clerk/clerk-oas-ruby-code-samples
